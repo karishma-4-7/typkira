@@ -1,0 +1,604 @@
+
+.keyboard-guide {
+  --kg-primary: #6958e8;
+  --kg-text: #252941;
+  --kg-muted: #777e95;
+  --kg-border: #e7e8f1;
+  --kg-surface: #ffffff;
+  --kg-soft: #f8f8fc;
+
+  width: 100%;
+  min-width: 0;
+  padding: 26px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--kg-border);
+  border-radius: 18px;
+  background: var(--kg-surface);
+  color: var(--kg-text);
+  box-shadow: 0 4px 16px rgb(39 37 78 / 4%);
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+}
+
+.keyboard-guide *,
+.keyboard-guide *::before,
+.keyboard-guide *::after {
+  box-sizing: border-box;
+}
+
+.keyboard-guide__header {
+  margin-bottom: 24px;
+}
+
+.keyboard-guide__eyebrow {
+  margin: 0 0 9px;
+  color: var(--kg-primary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
+.keyboard-guide__title {
+  margin: 0 0 10px;
+  color: var(--kg-text);
+  font-size: clamp(22px, 3vw, 28px);
+  line-height: 1.3;
+  letter-spacing: -0.7px;
+}
+
+.keyboard-guide__description {
+  max-width: 680px;
+  margin: 0;
+  color: var(--kg-muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.keyboard-guide__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 15px 17px;
+  border: 1px solid var(--kg-border);
+  border-radius: 12px;
+  background: var(--kg-soft);
+}
+
+.keyboard-guide__toolbar > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.keyboard-guide__section-label {
+  display: block;
+  color: var(--kg-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.keyboard-guide__layout-name {
+  color: var(--kg-text);
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.keyboard-guide__toggle {
+  min-height: 39px;
+  padding: 9px 13px;
+  border: 1px solid #d9d4ff;
+  border-radius: 9px;
+  background: #fff;
+  color: #5747ce;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.keyboard-guide__toggle:hover {
+  border-color: var(--kg-primary);
+  background: #f3f1ff;
+}
+
+.keyboard-guide__toggle:focus-visible {
+  outline: 3px solid #c9c1ff;
+  outline-offset: 3px;
+}
+
+/* Keyboard */
+
+.keyboard-guide__keyboard-scroll {
+  width: 100%;
+  padding: 15px 10px 18px;
+  overflow-x: auto;
+  border: 1px solid #edecf5;
+  border-radius: 13px;
+  background:
+    radial-gradient(ellipse at top, #f1efff 0%, transparent 72%),
+    #fafaff;
+  scrollbar-width: thin;
+  scrollbar-color: #c7c1eb transparent;
+}
+
+.keyboard-guide__keyboard {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 430px;
+  max-width: 610px;
+  margin: 0 auto;
+}
+
+.keyboard-guide__row {
+  display: flex;
+  justify-content: center;
+  gap: clamp(3px, 0.7vw, 7px);
+  width: 100%;
+}
+
+.keyboard-guide__row--home {
+  padding-block: 2px;
+}
+
+.keyboard-guide__key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 52px;
+  aspect-ratio: 1 / 1;
+  border: 1px solid #e0e2ed;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--kg-text);
+  font-size: clamp(12px, 1.8vw, 16px);
+  font-weight: 700;
+  box-shadow: 0 3px 0 #e2e3ed;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.keyboard-guide__key--home {
+  border: 2px solid var(--finger-color);
+  background: var(--finger-tint);
+  font-weight: 850;
+  box-shadow: 0 3px 0 var(--finger-shadow);
+}
+
+.keyboard-guide__key--left-pinky,
+.keyboard-guide__legend-dot--left-pinky {
+  --finger-color: #e66a76;
+  --finger-tint: #fcebed;
+  --finger-shadow: #f0c8ce;
+}
+
+.keyboard-guide__key--left-ring,
+.keyboard-guide__legend-dot--left-ring {
+  --finger-color: #e99552;
+  --finger-tint: #fff1e4;
+  --finger-shadow: #f3d5ba;
+}
+
+.keyboard-guide__key--left-middle,
+.keyboard-guide__legend-dot--left-middle {
+  --finger-color: #c6a020;
+  --finger-tint: #fff8d9;
+  --finger-shadow: #eadd9c;
+}
+
+.keyboard-guide__key--left-index,
+.keyboard-guide__legend-dot--left-index {
+  --finger-color: #42a978;
+  --finger-tint: #e5f7ee;
+  --finger-shadow: #c1e6d2;
+}
+
+.keyboard-guide__key--right-index,
+.keyboard-guide__legend-dot--right-index {
+  --finger-color: #3998cf;
+  --finger-tint: #e6f5ff;
+  --finger-shadow: #bfdfef;
+}
+
+.keyboard-guide__key--right-middle,
+.keyboard-guide__legend-dot--right-middle {
+  --finger-color: #7474df;
+  --finger-tint: #ededff;
+  --finger-shadow: #cecef5;
+}
+
+.keyboard-guide__key--right-ring,
+.keyboard-guide__legend-dot--right-ring {
+  --finger-color: #a46bd2;
+  --finger-tint: #f5eaff;
+  --finger-shadow: #e0cef1;
+}
+
+.keyboard-guide__key--right-pinky,
+.keyboard-guide__legend-dot--right-pinky {
+  --finger-color: #d66aab;
+  --finger-tint: #ffedf7;
+  --finger-shadow: #f0cce1;
+}
+
+@media (hover: hover) {
+  .keyboard-guide__key:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 0 #e2e3ed;
+  }
+
+  .keyboard-guide__key--home:hover {
+    box-shadow: 0 5px 0 var(--finger-shadow);
+  }
+}
+
+/* Home row explanation */
+
+.keyboard-guide__home-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 19px;
+  padding: 19px;
+  border: 1px solid #ded9ff;
+  border-radius: 13px;
+  background: linear-gradient(120deg, #f5f3ff, #fbfaff);
+}
+
+.keyboard-guide__home-icon {
+  display: flex;
+  flex-shrink: 0;
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid #e4e0ff;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.keyboard-guide__home-icon span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 23px;
+  height: 27px;
+  border: 1px solid #c9c0ff;
+  border-radius: 5px;
+  background: #f0edff;
+  color: #5947cf;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.keyboard-guide__home-card h3 {
+  margin: 0 0 7px;
+  color: var(--kg-text);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.keyboard-guide__home-card p {
+  margin: 0;
+  color: var(--kg-muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+/* Finger legend */
+
+.keyboard-guide__legend-section {
+  margin-top: 27px;
+}
+
+.keyboard-guide__legend-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+
+.keyboard-guide__legend-heading h3 {
+  margin: 6px 0 0;
+  color: var(--kg-text);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.keyboard-guide__legend-count {
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: #f0eeff;
+  color: #5c4bd0;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.keyboard-guide__legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.keyboard-guide__legend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--kg-border);
+  border-radius: 10px;
+  background: #fff;
+  color: #51566c;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.keyboard-guide__legend-dot {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border: 2px solid var(--finger-color);
+  border-radius: 4px;
+  background: var(--finger-tint);
+}
+
+/* Note */
+
+.keyboard-guide__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-top: 23px;
+  padding: 14px;
+  border: 1px solid #e7e8f1;
+  border-radius: 11px;
+  background: #fafafd;
+}
+
+.keyboard-guide__note-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #eae7ff;
+  color: #5e4cd1;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.keyboard-guide__note p {
+  margin: 0;
+  color: var(--kg-muted);
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.keyboard-guide__key--active {
+  position: relative;
+  z-index: 1;
+  border: 2px solid #5849d5;
+  background: #e8e5ff;
+  color: #382f99;
+  box-shadow: 0 0 0 4px rgb(105 88 232 / 15%), 0 4px 0 #b9b1f4;
+  transform: translateY(-3px) scale(1.04);
+}
+
+.keyboard-guide__key--complete {
+  border-color: #168653;
+  background: #e5f7ee;
+}
+
+.keyboard-guide__drill {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.8fr);
+  align-items: center;
+  gap: 20px;
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid var(--kg-border);
+  border-radius: 14px;
+  background: linear-gradient(120deg, #fbfaff, #fff);
+}
+
+.keyboard-guide__drill-copy h3 {
+  margin: 7px 0;
+  color: var(--kg-text);
+  font-size: 19px;
+}
+
+.keyboard-guide__drill-copy h3 code {
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: #efedff;
+  color: #5144c6;
+  font-size: 0.9em;
+}
+
+.keyboard-guide__drill-copy p {
+  max-width: 470px;
+  margin: 0 0 10px;
+  color: var(--kg-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.keyboard-guide__next-finger {
+  display: inline-flex;
+  padding: 7px 10px;
+  border: 1px solid #dedaff;
+  border-radius: 8px;
+  background: #f5f3ff;
+  color: #5144c6;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.keyboard-guide__next-finger--done {
+  border-color: #c6ead8;
+  background: #effaf4;
+  color: #14784a;
+}
+
+.keyboard-guide__drill-input-wrap label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--kg-text);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.keyboard-guide__drill-input-wrap input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #dfe1ee;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--kg-text);
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+}
+
+.keyboard-guide__drill-input-wrap input:focus-visible {
+  outline: 3px solid rgb(105 88 232 / 24%);
+  border-color: var(--kg-primary);
+}
+
+.keyboard-guide__drill-input-wrap p {
+  min-height: 32px;
+  margin: 7px 0 0;
+  color: var(--kg-muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.keyboard-guide__drill-input-wrap button {
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid #d9d4ff;
+  border-radius: 8px;
+  background: white;
+  color: #5747ce;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+/* Responsive */
+
+@media (max-width: 600px) {
+  .keyboard-guide {
+    padding: 17px;
+    border-radius: 14px;
+  }
+
+  .keyboard-guide__header {
+    margin-bottom: 19px;
+  }
+
+  .keyboard-guide__title {
+    font-size: 22px;
+  }
+
+  .keyboard-guide__toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 13px;
+  }
+
+  .keyboard-guide__toggle {
+    width: 100%;
+  }
+
+  .keyboard-guide__keyboard-scroll {
+    padding: 13px 8px 16px;
+  }
+
+  .keyboard-guide__keyboard {
+    min-width: 430px;
+  }
+
+  .keyboard-guide__home-card {
+    gap: 11px;
+    padding: 14px;
+  }
+
+  .keyboard-guide__home-icon {
+    gap: 2px;
+    padding: 5px;
+  }
+
+  .keyboard-guide__home-icon span {
+    width: 19px;
+    height: 24px;
+    font-size: 10px;
+  }
+
+  .keyboard-guide__legend {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .keyboard-guide__legend-item {
+    padding: 10px 12px;
+  }
+
+  .keyboard-guide__drill {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keyboard-guide *,
+  .keyboard-guide *::before,
+  .keyboard-guide *::after {
+    transition: none !important;
+  }
+}
+
+html[data-theme="dark"] .keyboard-guide {
+  --kg-primary: #aa9cff;
+  --kg-text: #f2f4fa;
+  --kg-muted: #a3aec1;
+  --kg-border: #2b3447;
+  --kg-surface: #151b27;
+  --kg-soft: #101622;
+  box-shadow: none;
+}
+html[data-theme="dark"] .keyboard-guide__toolbar,
+html[data-theme="dark"] .keyboard-guide__keyboard-scroll,
+html[data-theme="dark"] .keyboard-guide__key,
+html[data-theme="dark"] .keyboard-guide__home-card,
+html[data-theme="dark"] .keyboard-guide__home-icon,
+html[data-theme="dark"] .keyboard-guide__legend-item,
+html[data-theme="dark"] .keyboard-guide__note,
+html[data-theme="dark"] .keyboard-guide__drill,
+html[data-theme="dark"] .keyboard-guide__drill-input-wrap input {
+  color: var(--kg-text);
+  background: var(--kg-soft);
+  border-color: var(--kg-border);
+}
+html[data-theme="dark"] .keyboard-guide__keyboard-scroll { background: radial-gradient(ellipse at top, #25213b 0%, transparent 72%), #101622; }
+html[data-theme="dark"] .keyboard-guide__home-card,
+html[data-theme="dark"] .keyboard-guide__drill { background: #171d2b; }
+html[data-theme="dark"] .keyboard-guide__key--home { color: #192236; }
+html[data-theme="dark"] .keyboard-guide__home-icon span,
+html[data-theme="dark"] .keyboard-guide__legend-count,
+html[data-theme="dark"] .keyboard-guide__drill-copy h3 code,
+html[data-theme="dark"] .keyboard-guide__next-finger { color: #d2cbff; background: #292541; border-color: #40376f; }
+html[data-theme="dark"] .keyboard-guide__toggle,
+html[data-theme="dark"] .keyboard-guide__drill-input-wrap button { color: #d2cbff; background: #242139; border-color: #40376f; }
+html[data-theme="dark"] .keyboard-guide__note-icon { color: #d2cbff; background: #292541; }
+html[data-theme="dark"] .keyboard-guide__key--active { color: #f2f4fa; background: #37305f; border-color: #9286f2; }
+html[data-theme="dark"] .keyboard-guide__key--complete { color: #a7e8c4; background: #183b2b; border-color: #285a43; }

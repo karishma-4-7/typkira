@@ -1,0 +1,6 @@
+{
+  "name": "Outpost Protocol — Zombie Typing Defense",
+  "description": "An action-packed bilingual Hindi & English 2D zombie typing defense game across multiple worlds, waves, and difficulty modes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b2938"/>
+      <stop offset="100%" stop-color="#06151e"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="256" y1="88" x2="256" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="tealGrad" x1="120" y1="330" x2="392" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bgGrad)"/>
+  <circle cx="256" cy="256" r="206" stroke="#fbbf24" stroke-opacity="0.35" stroke-width="10"/>
+  <path d="M126 340C172 256 226 220 256 220C286 220 340 256 386 340" stroke="#22d3ee" stroke-width="20" stroke-linecap="round" stroke-dasharray="22 22"/>
+  <path d="M256 96L304 222L256 196L208 222L256 96Z" fill="url(#goldGrad)"/>
+  <ellipse cx="144" cy="364" rx="58" ry="26" fill="url(#tealGrad)"/>
+  <ellipse cx="368" cy="364" rx="58" ry="26" fill="url(#tealGrad)"/>
+  <ellipse cx="256" cy="396" rx="46" ry="20" fill="#fbbf24" fill-opacity="0.85"/>
+</svg>

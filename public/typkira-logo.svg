@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="ring" x1="76" y1="382" x2="421" y2="109" gradientUnits="userSpaceOnUse"><stop stop-color="#9E38FF"/><stop offset=".48" stop-color="#6515FA"/><stop offset=".78" stop-color="#E178FF"/><stop offset="1" stop-color="#761FFF"/></linearGradient>
+    <linearGradient id="top" x1="151" y1="174" x2="328" y2="232" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".72" stop-color="#F1E8FF"/><stop offset="1" stop-color="#C49BFF"/></linearGradient>
+    <linearGradient id="motion" x1="83" y1="249" x2="231" y2="249" gradientUnits="userSpaceOnUse"><stop stop-color="#DF72FF"/><stop offset=".56" stop-color="#8A21FF"/><stop offset="1" stop-color="#4500B8"/></linearGradient>
+    <linearGradient id="swoosh" x1="128" y1="392" x2="408" y2="243" gradientUnits="userSpaceOnUse"><stop stop-color="#8C19FF"/><stop offset=".45" stop-color="#B348FF"/><stop offset="1" stop-color="#F08BFF"/></linearGradient>
+    <linearGradient id="keys" x1="300" y1="319" x2="410" y2="382" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset="1" stop-color="#C8A5FF"/></linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="211" stroke="url(#ring)" stroke-width="4"/>
+  <path d="M85 210h69l-8 10H86a5 5 0 0 1-1-10Zm-13 31h126l-8 12H74a6 6 0 0 1-2-12Zm14 37h120l-8 13H86a6 6 0 0 1 0-13Z" fill="url(#motion)"/>
+  <path d="m160 163 16-18c7-8 16-12 27-12h176l-19 32c-10 16-21 24-40 24h-42l-53 127-48 22 61-149h-84l-27 42-19-4 36-64Z" fill="#4B10B7" opacity=".7"/>
+  <path d="m159 158 18-22c7-9 17-14 29-14h170l-22 35c-10 16-21 24-41 24h-39l-62 128-47 18 62-146h-84l-25 40-19-4 35-59c7-12 14-22 25-22Z" fill="url(#top)"/>
+  <path d="M316 206c33-32 66-51 82-42 24 13-24 60-72 90-41 26-114 64-166 75-37 8-53-5-42-26 8-15 26-31 45-45-28 15-48 32-58 50-20 35 5 59 50 53 70-9 164-60 211-102 54-48 78-98 48-121-24-18-67-8-98 4 61-12 83 4 75 27-6 17-31 36-75 57Z" fill="url(#swoosh)"/>
+  <path d="m284 333 18-22c3-4 7-6 12-6h26c5 0 7 5 4 9l-14 18c-3 4-7 6-12 6h-28c-6 0-9-2-6-5Zm45 1 17-22c3-4 7-6 12-6h27c5 0 7 5 4 9l-14 18c-3 4-7 6-12 6h-28c-6 0-9-2-6-5Zm-78 30 17-21c3-4 7-6 12-6h36c6 0 9 5 5 10l-15 18c-3 4-7 6-12 6h-36c-8 0-11-3-7-7Zm69 0 18-21c3-4 7-6 12-6h50c8 0 10 5 6 10l-16 20c-3 4-7 6-13 6h-49c-10 0-13-4-8-9Z" fill="url(#keys)" stroke="#D7B8FF" stroke-width="3"/>
+  <path d="m263 390 138 8c8 1 15-3 19-10l31-49" stroke="url(#swoosh)" stroke-width="12" stroke-linecap="round"/>
+</svg>

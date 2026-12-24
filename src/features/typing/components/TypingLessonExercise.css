@@ -1,0 +1,524 @@
+
+/* ==========================================
+   TYPING LESSON EXERCISE
+   Responsive • Accessible • Hindi + English
+   ========================================== */
+
+.typing-lesson-exercise {
+  --exercise-primary: #6255d9;
+  --exercise-primary-light: #efedff;
+  --exercise-text: var(--text-primary, #172033);
+  --exercise-muted: var(--text-secondary, #68738a);
+  --exercise-border: var(--border, #e2e6ef);
+  --exercise-surface: var(--surface, #ffffff);
+  --exercise-soft: #f6f7fc;
+  --exercise-green: #168653;
+  --exercise-red: #c83d4b;
+
+  width: 100%;
+  min-width: 0;
+  padding: clamp(14px, 3vw, 26px);
+  border: 1px solid var(--exercise-border);
+  border-radius: 20px;
+  background: var(--exercise-surface);
+  color: var(--exercise-text);
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.typing-lesson-exercise *,
+.typing-lesson-exercise *::before,
+.typing-lesson-exercise *::after {
+  box-sizing: border-box;
+}
+
+/* Header */
+
+.typing-lesson-exercise .typing-exercise-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.typing-lesson-exercise .typing-exercise-title-group {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.typing-lesson-exercise .typing-exercise-eyebrow {
+  display: inline-block;
+  margin-bottom: 9px;
+  color: var(--exercise-primary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.typing-lesson-exercise .typing-exercise-heading h2 {
+  margin: 0 0 8px;
+  color: var(--exercise-text);
+  font-size: clamp(20px, 2.5vw, 27px);
+  line-height: 1.35;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.typing-lesson-exercise .typing-exercise-heading p {
+  margin: 0;
+  color: var(--exercise-muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* Timer */
+
+.typing-lesson-exercise .typing-exercise-timer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 11px 15px;
+  border: 1px solid var(--exercise-border);
+  border-radius: 13px;
+  background: var(--exercise-soft);
+  color: var(--exercise-text);
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.typing-lesson-exercise .typing-exercise-timer-dot {
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--exercise-primary);
+}
+
+.typing-lesson-exercise .typing-exercise-timer-colon {
+  opacity: 0.55;
+}
+
+/* Statistics */
+
+.typing-lesson-exercise .typing-exercise-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.typing-lesson-exercise .typing-exercise-stat {
+  min-width: 0;
+  padding: 15px 13px;
+  border: 1px solid var(--exercise-border);
+  border-radius: 14px;
+  background: var(--exercise-surface);
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.typing-lesson-exercise .typing-exercise-stat:hover {
+  border-color: #c9c2ff;
+  transform: translateY(-2px);
+}
+
+.typing-lesson-exercise .typing-exercise-stat-label {
+  display: block;
+  margin-bottom: 9px;
+  color: var(--exercise-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.typing-lesson-exercise .typing-exercise-stat strong {
+  display: block;
+  color: var(--exercise-text);
+  font-size: clamp(21px, 2.5vw, 29px);
+  line-height: 1.25;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.typing-lesson-exercise .typing-exercise-stat strong.has-errors {
+  color: var(--exercise-red);
+}
+
+.typing-lesson-exercise .typing-exercise-stat-note {
+  display: block;
+  margin-top: 8px;
+  color: var(--exercise-muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+/* Progress */
+
+.typing-lesson-exercise .typing-exercise-progress {
+  margin-bottom: 17px;
+}
+
+.typing-lesson-exercise .typing-exercise-progress-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 9px;
+  color: var(--exercise-muted);
+  font-size: 12px;
+}
+
+.typing-lesson-exercise .typing-exercise-progress-heading strong {
+  color: var(--exercise-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.typing-lesson-exercise .typing-exercise-progress-track {
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #ececf5;
+}
+
+.typing-lesson-exercise .typing-exercise-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6255d9, #9385ff);
+  transition: width 180ms ease;
+}
+
+/* Passage */
+
+.typing-lesson-exercise .typing-target-text {
+  width: 100%;
+  min-height: 120px;
+  margin-bottom: 22px;
+  padding: clamp(14px, 2.5vw, 23px);
+  border: 1px solid var(--exercise-border);
+  border-radius: 15px;
+  background: var(--exercise-soft);
+  color: var(--exercise-muted);
+  font-size: clamp(16px, 2vw, 20px);
+  line-height: 2;
+  letter-spacing: 0.15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+.typing-lesson-exercise .typing-target-character {
+  border-radius: 3px;
+  transition: color 100ms ease, background-color 100ms ease;
+}
+
+.typing-lesson-exercise .typing-target-character.correct {
+  color: var(--exercise-green);
+  background: #e6f6ed;
+}
+
+.typing-lesson-exercise .typing-target-character.incorrect {
+  color: var(--exercise-red);
+  background: #ffe5e8;
+  text-decoration: underline;
+  text-decoration-color: #e99aa3;
+  text-underline-offset: 4px;
+}
+
+.typing-lesson-exercise .typing-target-character.current {
+  color: var(--exercise-text);
+  background: #dedaff;
+  outline: 1px solid #a9a0ff;
+}
+
+.typing-lesson-exercise .typing-target-character.pending {
+  color: var(--exercise-muted);
+}
+
+/* Input */
+
+.typing-lesson-exercise .typing-exercise-input-label {
+  display: block;
+  margin-bottom: 9px;
+  color: var(--exercise-text);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.typing-lesson-exercise .typing-exercise-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 140px;
+  padding: 15px;
+  border: 1px solid #d5d9e5;
+  border-radius: 13px;
+  background: var(--exercise-surface);
+  color: var(--exercise-text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.85;
+  resize: vertical;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.typing-lesson-exercise .typing-exercise-input::placeholder {
+  color: #9299aa;
+  opacity: 1;
+}
+
+.typing-lesson-exercise .typing-exercise-input:focus-visible {
+  outline: none;
+  border-color: var(--exercise-primary);
+  box-shadow: 0 0 0 3px rgb(98 85 217 / 14%);
+}
+
+.typing-lesson-exercise .typing-exercise-input:disabled {
+  cursor: not-allowed;
+  background: var(--exercise-soft);
+  opacity: 0.8;
+}
+
+.typing-lesson-exercise .typing-exercise-hint {
+  margin: 11px 0 0;
+  color: var(--exercise-muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+/* Buttons */
+
+.typing-lesson-exercise .typing-exercise-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 11px;
+  margin-top: 20px;
+}
+
+.typing-lesson-exercise .typing-exercise-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 11px 18px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+
+.typing-lesson-exercise .typing-exercise-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.typing-lesson-exercise .typing-exercise-button.primary {
+  border-color: var(--exercise-primary);
+  background: var(--exercise-primary);
+  color: #fff;
+}
+
+.typing-lesson-exercise .typing-exercise-button.primary:hover:not(:disabled) {
+  background: #5043c5;
+}
+
+.typing-lesson-exercise .typing-exercise-button.secondary {
+  border-color: var(--exercise-border);
+  background: var(--exercise-surface);
+  color: var(--exercise-text);
+}
+
+.typing-lesson-exercise .typing-exercise-button.secondary:hover:not(:disabled) {
+  border-color: #c5befc;
+  background: var(--exercise-primary-light);
+}
+
+.typing-lesson-exercise .typing-exercise-button:focus-visible {
+  outline: 3px solid #c9c2ff;
+  outline-offset: 3px;
+}
+
+.typing-lesson-exercise .typing-exercise-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Result */
+
+.typing-lesson-exercise .typing-exercise-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 22px;
+  padding: 19px;
+  border: 1px solid #b9e8cd;
+  border-radius: 15px;
+  background: #f0fbf5;
+}
+
+.typing-lesson-exercise .typing-exercise-result-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 35px;
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  background: #d5f3e1;
+  color: #117345;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.typing-lesson-exercise .typing-exercise-result-content {
+  min-width: 0;
+}
+
+.typing-lesson-exercise .typing-exercise-result h3 {
+  margin: 0 0 8px;
+  color: #176b43;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.typing-lesson-exercise .typing-exercise-result p {
+  margin: 0;
+  color: #246c49;
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.typing-lesson-exercise .typing-exercise-result .typing-exercise-result-note {
+  margin-top: 5px;
+  color: #527662;
+}
+
+/* Tablet */
+
+@media (max-width: 760px) {
+  .typing-lesson-exercise .typing-exercise-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .typing-lesson-exercise .typing-exercise-stat {
+    padding: 14px;
+  }
+}
+
+/* Mobile */
+
+@media (max-width: 480px) {
+  .typing-lesson-exercise {
+    border-radius: 15px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-heading {
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 19px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-heading h2 {
+    font-size: 20px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-heading p {
+    font-size: 12px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-timer {
+    padding: 9px 11px;
+    font-size: 18px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-stats {
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-stat {
+    padding: 11px;
+    border-radius: 11px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-stat-label {
+    font-size: 11px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-stat strong {
+    font-size: 23px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-stat-note {
+    font-size: 10px;
+  }
+
+  .typing-lesson-exercise .typing-target-text {
+    min-height: 100px;
+    line-height: 1.95;
+  }
+
+  .typing-lesson-exercise .typing-exercise-input {
+    min-height: 125px;
+    padding: 12px;
+    font-size: 16px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-actions {
+    gap: 9px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-button {
+    flex: 1 1 auto;
+    padding: 10px 12px;
+  }
+
+  .typing-lesson-exercise .typing-exercise-result {
+    gap: 10px;
+    padding: 14px;
+  }
+}
+
+/* Use the application's theme preference rather than the operating-system preference. */
+html[data-theme="dark"] .typing-lesson-exercise {
+  --exercise-primary-light: #292346;
+  --exercise-soft: #101622;
+  --exercise-green: #77d7a4;
+  --exercise-red: #ff929c;
+}
+html[data-theme="dark"] .typing-lesson-exercise .typing-exercise-progress-track { background: #303548; }
+html[data-theme="dark"] .typing-lesson-exercise .typing-target-character.correct { background: #183b2b; }
+html[data-theme="dark"] .typing-lesson-exercise .typing-target-character.incorrect { background: #48252d; }
+html[data-theme="dark"] .typing-lesson-exercise .typing-target-character.current { background: #37305f; outline-color: #9286f2; }
+html[data-theme="dark"] .typing-lesson-exercise .typing-exercise-input { border-color: var(--exercise-border); }
+html[data-theme="dark"] .typing-lesson-exercise .typing-exercise-input::placeholder { color: #a0a8bb; }
+html[data-theme="dark"] .typing-lesson-exercise .typing-exercise-result { border-color: #285a43; background: #142c22; }
+html[data-theme="dark"] .typing-lesson-exercise .typing-exercise-result-icon { background: #244c37; color: #a7e8c4; }
+html[data-theme="dark"] .typing-lesson-exercise .typing-exercise-result h3,
+html[data-theme="dark"] .typing-lesson-exercise .typing-exercise-result p { color: #a7e8c4; }
+html[data-theme="dark"] .typing-lesson-exercise .typing-exercise-result .typing-exercise-result-note { color: #b4cfbf; }
+
+/* Reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-lesson-exercise *,
+  .typing-lesson-exercise *::before,
+  .typing-lesson-exercise *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

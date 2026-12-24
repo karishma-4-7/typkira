@@ -1,0 +1,8 @@
+{
+  "name": "LexiLeap",
+  "description": "LexiLeap is an offline-ready English & Hindi island-hopping typing adventure with custom maps, speed goals, and continuous adaptive rounds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

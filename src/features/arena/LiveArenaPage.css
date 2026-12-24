@@ -1,0 +1,154 @@
+.arena-page { display:grid; gap:18px; color:#252a3c; }
+.arena-page-heading,.arena-room-header,.arena-section-head,.arena-card-heading,.arena-room-actions,.arena-participant-top { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.arena-page-heading { align-items:flex-end; }
+.arena-eyebrow { color:#6655d7; font-size:9px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; }
+.arena-page-heading h1,.arena-room-header h1 { margin:6px 0; color:#282d41; font:800 27px Manrope,sans-serif; letter-spacing:-.6px; }
+.arena-page-heading p { max-width:670px; margin:0; color:#82889b; font-size:11px; line-height:1.7; }
+.arena-heading-icon,.arena-card-icon,.arena-finish-icon { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:13px; color:#6151d2; background:#f0eeff; }
+.arena-room-header { padding:18px; }
+.arena-room-header h1 { font-size:19px; }
+.arena-room-code { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:#81879a; font-size:9px; }
+.arena-room-code strong { color:#444a60; font:800 10px ui-monospace,monospace; }
+.arena-online,.arena-reconnecting { display:inline-flex; align-items:center; gap:4px; margin-left:7px; color:#2c9771; font-weight:700; }
+.arena-reconnecting { color:#b08036; }
+.arena-room-actions { flex-wrap:wrap; justify-content:flex-end; }
+.arena-room-actions .secondary-button,.arena-control-buttons .secondary-button,.arena-public-room .secondary-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+.arena-clock { display:inline-flex; align-items:center; gap:7px; min-width:82px; justify-content:center; padding:9px 11px; color:#fff; background:#292e44; border-radius:8px; font:800 13px ui-monospace,monospace; }
+.arena-clock svg { color:#aaa4ff; }
+.arena-leave { display:inline-flex; align-items:center; gap:5px; border:1px solid #e5e6ed; border-radius:8px; padding:8px 10px; color:#676c7e; background:#fff; font-size:9px; font-weight:700; cursor:pointer; }
+.arena-leave:hover { border-color:#f0cbd1; color:#a44455; background:#fff7f8; }
+.arena-notice { padding:11px 13px; border:1px solid #efd1d7; border-radius:9px; color:#9c4354; background:#fff7f8; font-size:10px; line-height:1.5; }
+.arena-login-callout { display:flex; align-items:center; gap:9px; padding:12px 14px; border:1px solid #e4e0ff; border-radius:10px; color:#62568d; background:#f4f2ff; font-size:10px; }
+.arena-login-callout > span { flex:1; }
+.arena-login-callout a { display:inline-flex; align-items:center; gap:5px; color:#5949c4; font-weight:800; text-decoration:none; }
+.arena-create-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.arena-create-card { display:grid; align-content:start; gap:15px; padding:18px; }
+.arena-card-heading { justify-content:flex-start; }
+.arena-card-icon { width:34px; height:34px; border-radius:10px; }
+.arena-card-icon.dark { color:#35405f; background:#eef1f8; }
+.arena-card-heading > div:nth-child(2) { min-width:0; flex:1; }
+.arena-card-heading h2 { margin:0 0 4px; color:#34394e; font:800 13px Manrope,sans-serif; }
+.arena-card-heading p { margin:0; color:#8b90a2; font-size:9px; }
+.arena-plan-tag { display:inline-flex; align-items:center; gap:4px; color:#997134; font-size:8px; font-weight:800; white-space:nowrap; }
+.arena-form-row { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.arena-form-row label { display:grid; gap:6px; color:#777c90; font-size:9px; font-weight:700; }
+.arena-form-row select,.arena-join-form input { width:100%; min-width:0; height:38px; border:1px solid #e5e6ee; border-radius:8px; padding:0 10px; color:#565c70; background:#fff; font:500 10px "DM Sans",sans-serif; }
+.arena-form-row select:focus,.arena-join-form input:focus { outline:2px solid #c2bcff; outline-offset:1px; }
+.arena-wide-button { width:100%; display:flex; align-items:center; justify-content:center; gap:7px; }
+.arena-card-footnote { margin:0; color:#999daf; font-size:8px; line-height:1.5; }
+.arena-join-form { display:flex; gap:8px; }
+.arena-join-form input { height:40px; font-family:ui-monospace,monospace; text-transform:uppercase; }
+.arena-join-form .primary-button { display:inline-flex; align-items:center; gap:6px; flex:none; }
+.arena-public-section { display:grid; gap:12px; }
+.arena-section-head { align-items:flex-end; }
+.arena-section-head h2 { display:flex; align-items:center; gap:7px; margin:5px 0 0; color:#34394e; font:800 15px Manrope,sans-serif; }
+.arena-section-head h2 svg { color:#b38a3d; }
+.arena-section-head h2 span { color:#999daf; font:600 10px "DM Sans",sans-serif; }
+.arena-control-buttons { display:flex; align-items:center; gap:7px; }
+.arena-control-buttons .primary-button { display:inline-flex; align-items:center; gap:5px; }
+.arena-room-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.arena-public-room { display:grid; gap:12px; padding:16px; }
+.arena-public-room-top { display:flex; justify-content:space-between; gap:8px; color:#777c90; font-size:9px; }
+.arena-public-room-top > span:last-child { display:inline-flex; align-items:center; gap:4px; color:#36886d; font-weight:700; }
+.arena-public-room h3 { margin:0; color:#34394e; font:800 14px Manrope,sans-serif; }
+.arena-public-room-meta { display:flex; flex-wrap:wrap; gap:6px; }
+.arena-public-room-meta span { border:1px solid #ececf3; border-radius:20px; padding:5px 7px; color:#85899e; background:#fbfbfd; font-size:8px; text-transform:capitalize; }
+.arena-public-room .secondary-button { justify-self:start; }
+.arena-no-rooms { padding:22px; color:#888da0; font-size:10px; text-align:center; }
+.arena-participants-panel,.arena-race-panel { display:grid; gap:13px; padding:18px; }
+.arena-empty-peer { margin:0; padding:10px 12px; border:1px solid #ececf3; border-radius:8px; color:#81879a; background:#fafafd; font-size:9px; line-height:1.6; }
+.arena-participant-list { display:grid; gap:8px; }
+.arena-participant { padding:10px 11px; border:1px solid #e9eaf1; border-radius:9px; background:#fafafd; }
+.arena-participant.self { border-color:#d5d0ff; background:#f5f3ff; }
+.arena-participant-top > div { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:#747a8d; font-size:9px; }
+.arena-participant-top > div:first-child { min-width:0; }
+.arena-participant-top strong { color:#40465a; font-size:10px; }
+.arena-rank { color:#a9843d; font:800 9px ui-monospace,monospace; }
+.arena-ready-state { color:#969bad; font-size:8px; }
+.arena-progress { height:6px; overflow:hidden; margin-top:9px; border-radius:8px; background:#e9eaf1; }
+.arena-progress span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#6859db,#38a47e); transition:width .2s ease; }
+.arena-live-badge { display:inline-flex; align-items:center; gap:6px; color:#328468; font-size:9px; font-weight:800; }
+.arena-live-badge span { width:7px; height:7px; border-radius:50%; background:#35ae80; box-shadow:0 0 0 4px #35ae801c; }
+.arena-passage { max-height:220px; overflow:auto; padding:16px; border:1px solid #e9eaf1; border-radius:10px; color:#656b7f; background:#fafafd; font:500 14px/1.9 "DM Sans",sans-serif; white-space:pre-wrap; }
+.arena-passage span.correct { color:#248264; background:#e7f7ef; }
+.arena-passage span.incorrect { color:#b74659; background:#ffe8ed; }
+.arena-passage span.current { border-left:2px solid #6756d9; }
+.arena-input-label { color:#8d92a4; font-size:8px; font-weight:800; letter-spacing:1px; }
+.arena-race-panel textarea { min-height:115px; resize:vertical; border:1px solid #e1e3ec; border-radius:9px; padding:12px; color:#34394e; background:#fff; font:500 12px/1.75 "DM Sans",sans-serif; outline:none; }
+.arena-race-panel textarea:focus { border-color:#aaa0f4; box-shadow:0 0 0 3px #6958e812; }
+.arena-live-metrics { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; color:#85899e; font-size:9px; }
+.arena-live-metrics strong { color:#40465a; font:800 11px Manrope,sans-serif; }
+.arena-finish-panel { display:flex; align-items:center; gap:13px; padding:18px; }
+.arena-finish-icon { color:#a57f35; background:#fff6de; }
+.arena-finish-panel h2 { margin:4px 0; color:#34394e; font:800 15px Manrope,sans-serif; }
+.arena-finish-panel p { margin:0; color:#888da0; font-size:9px; }
+
+@media (max-width: 850px) {
+  .arena-create-grid,.arena-room-grid { grid-template-columns:1fr; }
+  .arena-room-header { align-items:flex-start; flex-direction:column; }
+  .arena-room-actions { justify-content:flex-start; }
+}
+@media (max-width: 560px) {
+  .arena-page-heading { align-items:flex-start; }
+  .arena-page-heading h1 { font-size:23px; }
+  .arena-heading-icon { width:37px; height:37px; }
+  .arena-form-row { grid-template-columns:1fr; }
+  .arena-join-form { flex-direction:column; }
+  .arena-join-form .primary-button { justify-content:center; }
+  .arena-section-head { align-items:flex-start; flex-direction:column; }
+  .arena-participant-top { align-items:flex-start; flex-direction:column; }
+}
+
+.arena-page-heading { align-items:center; }
+.arena-page-heading p { font-size:12px; }
+.arena-eyebrow { font-size:10px; }
+.arena-create-card { min-height:180px; align-content:space-between; gap:16px; }
+.arena-card-heading h2 { font-size:14px; }
+.arena-card-heading p { font-size:10px; }
+.arena-form-row label { font-size:10px; }
+.arena-form-row select,.arena-join-form input { font-size:11px; }
+.arena-section-head h2 { font-size:16px; }
+.arena-public-room-top { font-size:10px; }
+.arena-public-room h3 { font-size:15px; }
+.arena-public-room-meta span { font-size:9px; }
+.arena-no-rooms { font-size:11px; }
+
+html[data-theme="dark"] .arena-page { color:#edf0fa; }
+html[data-theme="dark"] .arena-page-heading h1,
+html[data-theme="dark"] .arena-room-header h1,
+html[data-theme="dark"] .arena-card-heading h2,
+html[data-theme="dark"] .arena-section-head h2,
+html[data-theme="dark"] .arena-public-room h3,
+html[data-theme="dark"] .arena-participant-top strong,
+html[data-theme="dark"] .arena-live-metrics strong,
+html[data-theme="dark"] .arena-finish-panel h2 { color:#edf0fa; }
+html[data-theme="dark"] .arena-page-heading p,
+html[data-theme="dark"] .arena-room-code,
+html[data-theme="dark"] .arena-card-heading p,
+html[data-theme="dark"] .arena-form-row label,
+html[data-theme="dark"] .arena-public-room-top,
+html[data-theme="dark"] .arena-participant-top > div,
+html[data-theme="dark"] .arena-live-metrics,
+html[data-theme="dark"] .arena-no-rooms,
+html[data-theme="dark"] .arena-finish-panel p { color:#a3abc0; }
+html[data-theme="dark"] .arena-room-code strong,
+html[data-theme="dark"] .arena-rank { color:#c0b7ff; }
+html[data-theme="dark"] .arena-form-row select,
+html[data-theme="dark"] .arena-join-form input,
+html[data-theme="dark"] .arena-race-panel textarea { color:#edf0fa; background:#121725; border-color:#343b50; }
+html[data-theme="dark"] .arena-public-room-meta span,
+html[data-theme="dark"] .arena-participant,
+html[data-theme="dark"] .arena-empty-peer,
+html[data-theme="dark"] .arena-passage { color:#c0c7d8; background:#121725; border-color:#303648; }
+html[data-theme="dark"] .arena-participant.self { background:#242139; border-color:#49416e; }
+html[data-theme="dark"] .arena-progress { background:#303648; }
+html[data-theme="dark"] .arena-live-metrics strong { color:#edf0fa; }
+html[data-theme="dark"] .arena-live-badge { color:#8dd7b5; }
+html[data-theme="dark"] .arena-leave { color:#c0c7d8; background:#121725; border-color:#343b50; }
+html[data-theme="dark"] .arena-heading-icon,
+html[data-theme="dark"] .arena-card-icon { color:#c0b7ff; background:#292541; }
+html[data-theme="dark"] .arena-card-icon.dark { color:#c0c7d8; background:#242b3b; }
+html[data-theme="dark"] .arena-login-callout { color:#c5bdff; background:#242139; border-color:#3c365d; }
+html[data-theme="dark"] .arena-login-callout a { color:#d0caff; }
+html[data-theme="dark"] .arena-notice { color:#f0a5b0; background:#2b1d25; border-color:#59313d; }
+@media (max-width:560px) { .arena-create-card { min-height:0; } }

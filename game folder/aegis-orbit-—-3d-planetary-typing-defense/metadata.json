@@ -1,0 +1,8 @@
+{
+  "name": "Aegis Orbit — 3D Planetary Typing Defense",
+  "description": "Defend planets in 3D space by typing English and Hindi words, Shift-capitalized terms, and learning sentences while avoiding friendly orbital probes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

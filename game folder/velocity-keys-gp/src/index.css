@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@source "./";
+
+@theme {
+  --font-display: "Bahnschrift", "DIN Alternate", "Arial Narrow", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-sans: "Segoe UI", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", "Noto Sans Devanagari", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #0B0F17;
+    color: #F1F5F9;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes shake-x {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes flame-pulse {
+  0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.92; }
+  50% { transform: scaleX(1.32) scaleY(0.86); opacity: 1; }
+}
+
+@keyframes speed-streak {
+  0% { transform: translateX(0); opacity: 0; }
+  25% { opacity: 0.7; }
+  100% { transform: translateX(-180px); opacity: 0; }
+}
+
+@keyframes wheel-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-shake-x {
+  animation: shake-x 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-flame {
+  transform-origin: right center;
+  animation: flame-pulse 90ms ease-in-out infinite;
+}
+
+.animate-speed-streak {
+  animation: speed-streak 450ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake-x,
+  .animate-flame,
+  .animate-speed-streak {
+    animation: none !important;
+  }
+}

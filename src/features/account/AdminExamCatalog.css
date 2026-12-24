@@ -1,0 +1,43 @@
+.admin-exam-catalog { display:grid; gap:14px; }
+.admin-exam-explainer { display:flex; align-items:flex-start; gap:9px; padding:12px 14px; color:#5d5790; background:#f1efff; border:1px solid #e4e0ff; border-radius:10px; font-size:10px; line-height:1.6; }
+.admin-exam-explainer svg { flex:none; color:#6455d6; }
+.admin-exam-layout { grid-template-columns:minmax(330px,.85fr) minmax(430px,1.15fr); align-items:start; }
+.admin-exam-layout .admin-panel { min-width:0; }
+.admin-exam-layout .admin-field input[type="url"] { font-size:10px; }
+.admin-exam-layout textarea { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:10px; line-height:1.55; }
+.admin-exam-list-panel .admin-section-head { align-items:center; }
+.admin-exam-list-panel .admin-table td { min-width:110px; vertical-align:top; line-height:1.6; }
+.admin-exam-list-panel .admin-table td:first-child { min-width:180px; }
+.admin-exam-list-panel .admin-table td a { display:inline-flex; align-items:center; gap:4px; color:#5d50c8; font-size:9px; font-weight:700; text-decoration:none; }
+.admin-exam-actions { display:grid; gap:6px; min-width:135px!important; }
+.admin-exam-actions button { min-height:28px; padding:5px 7px; color:#5d50c8; background:#f5f3ff; border:1px solid #e7e3ff; border-radius:6px; font-size:9px; font-weight:700; white-space:nowrap; }
+.admin-exam-actions button:disabled { opacity:.5; cursor:not-allowed; }
+.uploaded-exam-check-panel { display:grid; gap:10px; }
+.uploaded-exam-check-panel .admin-section-head { align-items:flex-start; }
+.uploaded-exam-check-panel .admin-section-head h2 { margin-bottom:4px; }
+.uploaded-exam-check-panel .admin-section-head p { max-width:700px; margin:0; color:#85899e; font-size:10px; line-height:1.6; }
+.uploaded-exam-check-controls { display:flex; align-items:end; gap:10px; }
+.uploaded-exam-check-controls .admin-field { width:min(260px,100%); }
+.uploaded-exam-check-controls .primary-button { min-height:36px; white-space:nowrap; }
+.uploaded-exam-check-note { margin:0; color:#85899e; font-size:9px; line-height:1.55; }
+.uploaded-exam-check-list { display:grid; gap:7px; }
+.uploaded-exam-check-list article { display:grid; gap:5px; padding:10px 12px; border:1px solid #ececf3; border-radius:9px; background:#fdfdff; }
+.uploaded-exam-check-list article > div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.uploaded-exam-check-list strong { color:#3b4054; font-size:10px; }
+.uploaded-exam-check-list article > div span { color:#9599a9; font-size:8px; text-align:right; }
+.uploaded-exam-check-list p { margin:0; color:#70768b; font-size:9px; line-height:1.55; }
+.uploaded-exam-check-list nav { display:flex; flex-wrap:wrap; gap:8px; }
+.uploaded-exam-check-list nav a { display:inline-flex; align-items:center; gap:3px; color:#5d50c8; font-size:8px; font-weight:700; text-decoration:none; }
+@media(max-width:1080px) { .admin-exam-layout { grid-template-columns:1fr; } }
+@media(max-width:600px) { .uploaded-exam-check-controls { align-items:stretch; flex-direction:column; } .uploaded-exam-check-controls .admin-field { width:100%; } .uploaded-exam-check-list article > div { align-items:flex-start; flex-direction:column; gap:3px; } .uploaded-exam-check-list article > div span { text-align:left; } }
+
+html[data-theme="dark"] .admin-exam-explainer { color:#d2cbff; background:#242139; border-color:#40376f; }
+html[data-theme="dark"] .uploaded-exam-check-list article { color:#c2cad8; background:#101622; border-color:#2b3447; }
+html[data-theme="dark"] .uploaded-exam-check-list strong { color:#f2f4fa; }
+html[data-theme="dark"] .uploaded-exam-check-list article > div span,
+html[data-theme="dark"] .uploaded-exam-check-list p,
+html[data-theme="dark"] .uploaded-exam-check-note,
+html[data-theme="dark"] .uploaded-exam-check-panel .admin-section-head p { color:#a3aec1; }
+html[data-theme="dark"] .admin-exam-list-panel .admin-table td a,
+html[data-theme="dark"] .uploaded-exam-check-list nav a { color:#d2cbff; }
+html[data-theme="dark"] .admin-exam-actions button { color:#d2cbff; background:#242139; border-color:#40376f; }

@@ -1,0 +1,60 @@
+.admin-content-manager { display:grid; gap:14px; }
+.admin-free-passage-fetch { display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,.7fr) auto; align-items:end; gap:10px; margin:12px 0 16px; padding:12px; border:1px solid #e8e5fb; border-radius:10px; background:#faf9ff; }
+.admin-free-passage-fetch > div { display:grid; gap:4px; align-self:center; }
+.admin-free-passage-fetch strong { color:#4f47a4; font-size:11px; }
+.admin-free-passage-fetch span { color:#85899c; font-size:9px; line-height:1.5; }
+.admin-free-passage-fetch .admin-field { margin:0; }
+.admin-free-passage-fetch .secondary-button { min-height:39px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.admin-bulk-import > p { color:#85899c; font-size:10px; line-height:1.6; }
+.admin-bulk-import code { color:#5a4ec0; background:#f4f2ff; padding:2px 4px; border-radius:4px; }
+.admin-bulk-import .secondary-button { display:inline-flex; align-items:center; gap:6px; }
+.admin-content-manager .admin-panel { min-width:0; }
+.admin-content-manager textarea { min-height:140px; line-height:1.6; }
+.admin-content-assignments { display:grid; gap:8px; max-height:240px; overflow:auto; margin:0; padding:12px; border:1px solid #e8e8ef; border-radius:9px; }
+.admin-content-assignments legend { padding:0 5px; color:#70768a; font-size:10px; font-weight:800; }
+.admin-content-assignments > label { display:flex; align-items:flex-start; gap:7px; color:#4e5469; font-size:10px; line-height:1.5; }
+.admin-content-assignments > label input { flex:none; margin:2px 0 0; accent-color:#695be1; }
+.admin-content-assignments > label small { margin-left:auto; color:#969aaa; font-size:8px; }
+.admin-content-assignments > span { color:#858b9c; font-size:10px; }
+.admin-rights-confirm { display:flex; align-items:flex-start; gap:8px; color:#70768a; font-size:9px; line-height:1.6; }
+.admin-rights-confirm input { flex:none; margin:1px 0 0; accent-color:#695be1; }
+.admin-content-manager .admin-table td { vertical-align:top; }
+.admin-content-manager .admin-table button { padding:6px 8px; color:#5b4fc5; background:#f5f3ff; border:1px solid #e6e2ff; border-radius:6px; font-size:9px; font-weight:700; white-space:nowrap; }
+.admin-content-manager .admin-table button:disabled { opacity:.5; cursor:not-allowed; }
+.admin-community-queue { display:grid; }
+.admin-community-queue > article { padding:14px 0; border-bottom:1px solid #eff0f4; }
+.admin-community-queue > article:last-child { border:0; }
+.admin-community-queue-top { display:flex; justify-content:space-between; gap:12px; }
+.admin-community-queue-top > div { display:grid; gap:5px; }
+.admin-community-queue-top strong { color:#44495d; font-size:11px; }
+.admin-community-queue-top span,.admin-community-queue-foot { color:#9095a5; font-size:9px; }
+.admin-community-status { flex:none; height:max-content; padding:5px 8px; color:#7b622c; background:#fff6df; border-radius:12px; font-size:8px!important; }
+.admin-community-status.approved { color:#347c61; background:#eaf7f0; }
+.admin-community-status.rejected { color:#9e3c4b; background:#fff0f2; }
+.admin-community-queue article p { max-height:120px; overflow:auto; margin:9px 0; padding:10px; color:#686e81; background:#fafafd; border-radius:8px; font-size:10px; line-height:1.65; white-space:pre-wrap; }
+.admin-community-queue-foot { display:flex; justify-content:space-between; gap:10px; margin-bottom:9px; }
+.admin-community-queue-foot a { color:#5d50c8; text-decoration:none; }
+.admin-community-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.admin-community-actions button { padding:6px 8px; color:#5b4fc5; background:#f5f3ff; border:1px solid #e6e2ff; border-radius:6px; font-size:9px; font-weight:700; }
+.admin-community-actions button:disabled { opacity:.5; cursor:not-allowed; }
+@media(max-width:700px) { .admin-free-passage-fetch { grid-template-columns:1fr; } .admin-free-passage-fetch .secondary-button { justify-content:center; } }
+
+html[data-theme="dark"] .admin-free-passage-fetch,
+html[data-theme="dark"] .admin-content-assignments,
+html[data-theme="dark"] .admin-community-queue article p { color:#c2cad8; background:#101622; border-color:#2b3447; }
+html[data-theme="dark"] .admin-free-passage-fetch strong,
+html[data-theme="dark"] .admin-community-queue-top strong { color:#d2cbff; }
+html[data-theme="dark"] .admin-free-passage-fetch span,
+html[data-theme="dark"] .admin-bulk-import > p,
+html[data-theme="dark"] .admin-content-assignments legend,
+html[data-theme="dark"] .admin-content-assignments > label,
+html[data-theme="dark"] .admin-content-assignments > span,
+html[data-theme="dark"] .admin-rights-confirm,
+html[data-theme="dark"] .admin-community-queue-top span,
+html[data-theme="dark"] .admin-community-queue-foot { color:#a3aec1; }
+html[data-theme="dark"] .admin-community-queue > article { border-color:#2b3447; }
+html[data-theme="dark"] .admin-community-actions button,
+html[data-theme="dark"] .admin-content-manager .admin-table button { color:#d2cbff; background:#242139; border-color:#40376f; }
+html[data-theme="dark"] .admin-community-status { color:#f0d58d; background:#292418; }
+html[data-theme="dark"] .admin-community-status.approved { color:#a7e8c4; background:#142c22; }
+html[data-theme="dark"] .admin-community-status.rejected { color:#f0a5b0; background:#2b1d25; }

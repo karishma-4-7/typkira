@@ -1,0 +1,6 @@
+{
+  "name": "Velocity Keys GP",
+  "description": "A competitive multi-round typing race game with Beginner, Intermediate, and Expert setups, dynamic animated racecars, nitro boosts, and synthesized motorsport audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
