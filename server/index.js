@@ -1,8 +1,9 @@
 import express from "express";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { resolve } from "node:path";
 import { connect as connectTls } from "node:tls";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,7 @@ import {
   verifyPassword,
 } from "./security.js";
 import { isAiVerificationConfigured, verifyExamRulesWithAi } from "./aiRuleVerifier.js";
+import { getGmailApiConfig, sendGmailApiEmail } from "./gmailApi.js";
 
 const app = express();
 const projectRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -38,8 +40,17 @@ const allowedFeatureFlags = new Set(["games", "exams", "advancedAnalytics", "cus
 const PRIMARY_ADMIN_EMAIL = process.env.PRIMARY_ADMIN_EMAIL?.trim().toLowerCase() || "";
 const SECONDARY_ADMIN_EMAIL = process.env.SECONDARY_ADMIN_EMAIL?.trim().toLowerCase() || "";
 
+function resolveTrustProxy(raw) {
+  const value = String(raw ?? "").trim().toLowerCase();
+  if (value === "0" || value === "false") return false;
+  const hops = Number(value);
+  if (Number.isInteger(hops) && hops > 0) return hops;
+  return 1;
+}
+
+const trustProxySetting = resolveTrustProxy(process.env.TRUST_PROXY);
 app.disable("x-powered-by");
-app.set("trust proxy", process.env.TRUST_PROXY === "1" ? 1 : false);
+app.set("trust proxy", trustProxySetting);
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -57,44 +68,82 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-const authLimiter = rateLimit({
+function extractForwardedForIp(headerValue, hops) {
+  if (typeof headerValue !== "string" || !headerValue.trim() || !hops) return "";
+  const entries = headerValue.split(",").map((entry) => entry.trim()).filter(Boolean);
+  if (!entries.length) return "";
+  const index = Math.max(0, entries.length - hops);
+  const forMatch = /(?:^|;)\s*for\s*=\s*(?:"([^"]+)"|([^;,\s]+))/i.exec(entries[index]);
+  let candidate = (forMatch?.[1] || forMatch?.[2] || "").trim();
+  if (!candidate) return "";
+  if (candidate.startsWith("[")) {
+    const bracketEnd = candidate.indexOf("]");
+    if (bracketEnd > 1) candidate = candidate.slice(1, bracketEnd);
+  } else if (candidate.includes(".") && candidate.includes(":")) {
+    candidate = candidate.slice(0, candidate.lastIndexOf(":"));
+  }
+  return isIP(candidate) ? candidate : "";
+}
+
+function rateLimitKeyGenerator(req) {
+  const hops = typeof trustProxySetting === "number" ? trustProxySetting : 0;
+  const hasXff = Boolean(req.get?.("x-forwarded-for"));
+  const ip = (!hasXff && hops > 0 ? extractForwardedForIp(req.get?.("forwarded"), hops) : "")
+    || req.ip
+    || req.socket?.remoteAddress
+    || "unknown";
+  return ipKeyGenerator(ip);
+}
+
+function createRateLimiter(options) {
+  return rateLimit({
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    keyGenerator: rateLimitKeyGenerator,
+    ...options,
+  });
+}
+
+const authLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 12,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
   message: { error: "Too many login attempts. Wait a few minutes and try again." },
 });
-const authCodeLimiter = rateLimit({
+const authCodeLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 8,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
   message: { error: "Too many verification code requests. Wait a few minutes and try again." },
 });
-const authCodeVerifyLimiter = rateLimit({
+const authCodeVerifyLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 20,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
   message: { error: "Too many verification attempts. Request a new code and try again." },
 });
-const freePassageLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false, message: { error: "Too many free passage fetches. Try again in a few minutes." } });
-const examRuleCheckLimiter = rateLimit({
+const freePassageLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  message: { error: "Too many free passage fetches. Try again in a few minutes." },
+});
+const examRuleCheckLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 5,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
   message: { error: "Too many exam rule checks. Wait a few minutes and try again." },
 });
-const redeemLimiter = rateLimit({
+const redeemLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 8,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
   message: { error: "Too many code attempts. Wait a few minutes and try again." },
 });
-const attemptStartLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: "draft-8", legacyHeaders: false, message: { error: "Too many exam attempts were started. Wait before trying again." } });
-const attemptSubmitLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false, message: { error: "Too many exam results were submitted. Wait before trying again." } });
+const attemptStartLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  message: { error: "Too many exam attempts were started. Wait before trying again." },
+});
+const attemptSubmitLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  message: { error: "Too many exam results were submitted. Wait before trying again." },
+});
 
 function nowIso() { return new Date().toISOString(); }
 function nowSeconds() { return Math.floor(Date.now() / 1000); }
@@ -423,17 +472,22 @@ async function sendSmtpEmail({ host, port, user, pass, from }, email, heading, b
 }
 
 async function deliverEmailCode(email, code, heading, subtitle) {
-  const smtp = getSmtpConfig();
+  const gmailApi = getGmailApiConfig();
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const resendFrom = process.env.EMAIL_FROM?.trim();
+  const smtp = getSmtpConfig();
   const text = `${subtitle}\n\nYour 6-digit code is ${code}. It expires in 10 minutes. If you did not request this code, you can ignore this email.`;
 
-  if (smtp.ready) {
+  if (gmailApi.ready) {
     try {
-      await sendSmtpEmail(smtp, email, heading, text);
+      await sendGmailApiEmail(gmailApi, email, heading, text);
       return { ok: true, message: `A verification code was sent to ${email}. Check Inbox and Spam folders.` };
     } catch (cause) {
-      return { ok: false, status: 502, message: classifySmtpError(cause) };
+      return {
+        ok: false,
+        status: 502,
+        message: cause instanceof Error ? cause.message : "Gmail API could not send the verification code right now.",
+      };
     }
   }
   if (apiKey && resendFrom) {
@@ -452,10 +506,18 @@ async function deliverEmailCode(email, code, heading, subtitle) {
       return { ok: false, status: 502, message: "The email provider could not be reached. Try again in a moment." };
     }
   }
+  if (smtp.ready) {
+    try {
+      await sendSmtpEmail(smtp, email, heading, text);
+      return { ok: true, message: `A verification code was sent to ${email}. Check Inbox and Spam folders.` };
+    } catch (cause) {
+      return { ok: false, status: 502, message: classifySmtpError(cause) };
+    }
+  }
   return {
     ok: false,
     status: 503,
-    message: "Email delivery is not configured. Add SMTP_HOST, SMTP_PORT=465, SMTP_USER, and SMTP_PASS to the server .env, or configure a Resend API key and verified sender, then restart the server.",
+    message: "Email delivery is not configured. Configure Gmail API (GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN), Resend (RESEND_API_KEY and EMAIL_FROM), or SMTP settings on the server, then restart.",
   };
 }
 
@@ -1493,7 +1555,11 @@ app.post("/api/daily-tests/:id/submit", loadUser, attemptSubmitLimiter, (req, re
 });
 
 function isEmailVerificationConfigured() {
-  return getSmtpConfig().ready || Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim());
+  return (
+    getGmailApiConfig().ready
+    || Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim())
+    || getSmtpConfig().ready
+  );
 }
 
 app.get("/api/auth/config", (_req, res) => res.json({

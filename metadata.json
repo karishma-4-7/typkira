@@ -1,0 +1,8 @@
+{
+  "name": "Typkira",
+  "description": "English and Hindi typing practice platform for SSC, Railway, High Court, and State exams, featuring rule-based mock tests, typing games, and live multiplayer races.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -42,10 +42,11 @@ The database applies versioned migrations at server startup. Back up before depl
 
 ## Email, Google, and optional content generation
 
-Email verification, password recovery, and administrator codes require either:
+Email verification, password recovery, and administrator codes require one of:
 
-- Gmail SMTP values: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and optionally `SMTP_FROM`; or
-- Resend values: `RESEND_API_KEY` and a verified `EMAIL_FROM` sender.
+- Gmail API over HTTPS (recommended on Railway and hosts that block outbound SMTP): `GMAIL_CLIENT_ID` (or `GOOGLE_CLIENT_ID`), `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and optionally `GMAIL_USER`;
+- Resend API over HTTPS: `RESEND_API_KEY` and a verified `EMAIL_FROM` sender; or
+- Gmail SMTP values: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and optionally `SMTP_FROM`.
 
 Keep a stable `AUTH_CHALLENGE_SECRET` across restarts so pending verification challenges remain valid. Never log or expose delivery codes.
 

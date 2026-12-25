@@ -1355,7 +1355,7 @@ export function AccountSettingsPage() {
               </p>
               {emailResetEnabled === false && (
                 <InlineNotice tone="warning">
-                  Email reset codes require RESEND_API_KEY (with EMAIL_FROM) or SMTP settings on the server.
+                  Email reset codes require Gmail API (GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN), RESEND_API_KEY (with EMAIL_FROM), or SMTP settings on the server.
                 </InlineNotice>
               )}
               {pwProblem && <InlineNotice tone="error">{pwProblem}</InlineNotice>}
