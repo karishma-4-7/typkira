@@ -11,6 +11,9 @@ export function buildPracticeLeaderboard(rows, currentUserId = "", limit = 10) {
   const entries = publicRows.slice(0, limit).map((row, index) => ({
     rank: index + 1,
     displayName: row.displayName,
+    avatarUrl: row.avatarUrl ?? null,
+    englishLevel: row.englishLevel ?? null,
+    hindiLevel: row.hindiLevel ?? null,
     sessions: row.sessions,
     averageWpm: row.averageWpm,
     bestWpm: row.bestWpm,
@@ -28,6 +31,9 @@ export function buildPracticeLeaderboard(rows, currentUserId = "", limit = 10) {
     currentUserRank: {
       rank,
       displayName: own.displayName,
+      avatarUrl: own.avatarUrl ?? null,
+      englishLevel: own.englishLevel ?? null,
+      hindiLevel: own.hindiLevel ?? null,
       sessions: own.sessions,
       averageWpm: own.averageWpm,
       bestWpm: own.bestWpm,

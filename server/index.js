@@ -24,14 +24,15 @@ import {
   safeEqualHex,
   verifyPassword,
 } from "./security.js";
+import { isAiVerificationConfigured, verifyExamRulesWithAi } from "./aiRuleVerifier.js";
 
 const app = express();
 const projectRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const port = Number(process.env.PORT || 3001);
+const port = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === "production";
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const authChallengeSecret = process.env.AUTH_CHALLENGE_SECRET || randomBytes(32).toString("hex");
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-helium";
 const SUBSCRIPTIONS_ENABLED = isSubscriptionsEnabled();
 const allowedFeatureFlags = new Set(["games", "exams", "advancedAnalytics", "customPassages", "cloudSync", "firstWeeklyPromo"]);
 const PRIMARY_ADMIN_EMAIL = process.env.PRIMARY_ADMIN_EMAIL?.trim().toLowerCase() || "";
@@ -135,7 +136,62 @@ function publicPracticePassageQuery() {
       p.source_url AS sourceUrl
     FROM passages p WHERE p.publication_status = 'published' AND p.review_status = 'approved'`;
 }
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "252161440074-6669q1pkgslk1hp2jnsego84lvrftp81.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID?.trim() || "";
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS exam_rule_overrides (
+    preset_id TEXT PRIMARY KEY,
+    exam_name TEXT NOT NULL,
+    conducting_body TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT '',
+    language TEXT NOT NULL DEFAULT 'english',
+    target_speed_wpm REAL NOT NULL,
+    hindi_target_wpm REAL,
+    duration_minutes REAL NOT NULL,
+    target_keystrokes INTEGER,
+    min_accuracy_percent REAL,
+    backspace_policy TEXT NOT NULL DEFAULT 'Allowed',
+    word_highlight_allowed INTEGER NOT NULL DEFAULT 0,
+    error_rule_label TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    verification_status TEXT NOT NULL DEFAULT 'under-verification',
+    ai_verdict TEXT,
+    ai_confidence INTEGER,
+    ai_summary TEXT,
+    ai_checked_at TEXT,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL
+  );
+`);
+
+function mapExamRuleOverride(row) {
+  return {
+    presetId: row.preset_id,
+    examName: row.exam_name,
+    conductingBody: row.conducting_body,
+    category: row.category,
+    state: row.state,
+    language: row.language,
+    targetSpeedWpm: Number(row.target_speed_wpm),
+    hindiTargetWpm: row.hindi_target_wpm === null ? null : Number(row.hindi_target_wpm),
+    durationMinutes: Number(row.duration_minutes),
+    targetKeystrokes: row.target_keystrokes === null ? null : Number(row.target_keystrokes),
+    minAccuracyPercent: row.min_accuracy_percent === null ? null : Number(row.min_accuracy_percent),
+    backspacePolicy: row.backspace_policy,
+    wordHighlightAllowed: Boolean(row.word_highlight_allowed),
+    errorRuleLabel: row.error_rule_label,
+    sourceUrl: row.source_url,
+    notes: row.notes,
+    verificationStatus: row.verification_status,
+    aiVerdict: row.ai_verdict || null,
+    aiConfidence: row.ai_confidence === null ? null : Number(row.ai_confidence),
+    aiSummary: row.ai_summary || null,
+    aiCheckedAt: row.ai_checked_at || null,
+    updatedAt: row.updated_at,
+  };
+}
 let dailyPracticePassagePromise = null;
 let dailyPracticePassageAttemptDate = "";
 
@@ -183,7 +239,11 @@ function getSmtpConfig() {
   const host = process.env.SMTP_HOST?.trim();
   const port = Number(process.env.SMTP_PORT || 465);
   const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+  let pass = process.env.SMTP_PASS?.trim();
+  if (pass && host && host.toLowerCase().includes("gmail.com")) {
+    const compact = pass.replace(/\s+/g, "");
+    if (compact.length === 16) pass = compact;
+  }
   const from = process.env.SMTP_FROM?.trim() || user;
   const ready = Boolean(host && port === 465 && user && pass && from);
   return { host, port, user, pass, from, ready };
@@ -280,6 +340,24 @@ function expectSmtpCode(response, expected) {
   return response;
 }
 
+function classifySmtpError(cause) {
+  const code = String(cause?.code || "").toUpperCase();
+  const msg = String(cause?.message || "");
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
+    return "SMTP host could not be resolved (DNS error). Check SMTP_HOST (for Gmail use smtp.gmail.com).";
+  }
+  if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || /timed out/i.test(msg)) {
+    return "Could not connect to the SMTP server on port 465. Check SMTP_HOST and SMTP_PORT=465.";
+  }
+  if (/\b(534|535)\b/.test(msg)) {
+    return "SMTP login was rejected. For Gmail, enable 2-Step Verification and use a 16-character App Password in SMTP_PASS.";
+  }
+  if (/\b(550|551|552|553|554)\b/.test(msg)) {
+    return "SMTP rejected the sender or recipient address. Check SMTP_FROM and make sure the email address is valid.";
+  }
+  return "SMTP could not send the code. Check SMTP_HOST, SMTP_PORT=465, SMTP_USER, and SMTP_PASS (Gmail App Password), then try again.";
+}
+
 async function sendSmtpEmail({ host, port, user, pass, from }, email, heading, body) {
   const socket = connectTls({ host, port, servername: host });
   const readResponse = smtpResponseReader(socket);
@@ -288,8 +366,13 @@ async function sendSmtpEmail({ host, port, user, pass, from }, email, heading, b
       socket.once("secureConnect", resolveConnection);
       socket.once("error", rejectConnection);
     });
+    const senderAddress = /<([^<>]+)>/.exec(from)?.[1] || from;
+    if (/[\r\n]/.test(from) || !/^\S+@\S+\.\S+$/.test(senderAddress)) throw new Error("SMTP sender address is invalid.");
+    const senderDomain = senderAddress.split("@")[1]?.replace(/[^a-zA-Z0-9.-]/g, "") || "localhost";
+    const messageId = `<${randomBytes(12).toString("hex")}@${senderDomain}>`;
+
     expectSmtpCode(await readResponse(), 220);
-    socket.write("EHLO ar-typing-platform\r\n");
+    socket.write(`EHLO ${senderDomain}\r\n`);
     expectSmtpCode(await readResponse(), 250);
     const authPayload = Buffer.from(`\0${user}\0${pass}`).toString("base64");
     socket.write(`AUTH PLAIN ${authPayload}\r\n`);
@@ -300,8 +383,6 @@ async function sendSmtpEmail({ host, port, user, pass, from }, email, heading, b
     }
     expectSmtpCode(authResponse, 235);
 
-    const senderAddress = /<([^<>]+)>/.exec(from)?.[1] || from;
-    if (/[\r\n]/.test(from) || !/^\S+@\S+\.\S+$/.test(senderAddress)) throw new Error("SMTP sender address is invalid.");
     socket.write(`MAIL FROM:<${senderAddress}>\r\n`);
     expectSmtpCode(await readResponse(), 250);
     socket.write(`RCPT TO:<${email}>\r\n`);
@@ -314,8 +395,11 @@ async function sendSmtpEmail({ host, port, user, pass, from }, email, heading, b
     const safeSubject = heading.replace(/[\r\n]+/g, " ");
     const encodedBody = body.replace(/\r\n|\n|\r/g, "\r\n").replace(/(^|\r\n)\./g, "$1..");
     socket.write([
+      `Date: ${new Date().toUTCString()}`,
+      `Message-ID: ${messageId}`,
       `From: ${safeFrom}`,
       `To: ${email}`,
+      `Reply-To: ${senderAddress}`,
       `Subject: ${safeSubject}`,
       "MIME-Version: 1.0",
       "Content-Type: text/plain; charset=UTF-8",
@@ -326,8 +410,12 @@ async function sendSmtpEmail({ host, port, user, pass, from }, email, heading, b
       "",
     ].join("\r\n"));
     expectSmtpCode(await readResponse(), 250);
-    socket.write("QUIT\r\n");
-    await readResponse();
+    try {
+      socket.write("QUIT\r\n");
+      await readResponse();
+    } catch {
+      // Message was already accepted with 250 OK.
+    }
     return true;
   } finally {
     socket.destroy();
@@ -343,9 +431,9 @@ async function deliverEmailCode(email, code, heading, subtitle) {
   if (smtp.ready) {
     try {
       await sendSmtpEmail(smtp, email, heading, text);
-      return { ok: true, message: `A verification code was sent to ${email}.` };
-    } catch {
-      return { ok: false, status: 502, message: "Gmail SMTP could not send the code. Check SMTP_USER, SMTP_PASS, and the Gmail app password, then try again." };
+      return { ok: true, message: `A verification code was sent to ${email}. Check Inbox and Spam folders.` };
+    } catch (cause) {
+      return { ok: false, status: 502, message: classifySmtpError(cause) };
     }
   }
   if (apiKey && resendFrom) {
@@ -372,13 +460,19 @@ async function deliverEmailCode(email, code, heading, subtitle) {
 }
 
 async function createEmailCode(email, purpose, payload, heading, subtitle) {
+  const now = nowSeconds();
   const previous = db.prepare("SELECT resend_after FROM auth_email_codes WHERE email = ? AND purpose = ?").get(email, purpose);
-  if (previous && previous.resend_after > nowSeconds()) {
-    return { ok: false, status: 429, message: "Wait one minute before requesting another code." };
+  if (previous && previous.resend_after > now) {
+    const retryAfterSeconds = Math.max(1, previous.resend_after - now);
+    return {
+      ok: false,
+      status: 429,
+      retryAfterSeconds,
+      message: `Please wait ${retryAfterSeconds}s before requesting another code.`,
+    };
   }
 
   const code = String(randomInt(100000, 1000000));
-  const now = nowSeconds();
   db.prepare(`INSERT INTO auth_email_codes (email, purpose, code_hash, attempts, expires_at, resend_after, payload_json, created_at)
     VALUES (?, ?, ?, 0, ?, ?, ?, ?)
     ON CONFLICT(email, purpose) DO UPDATE SET code_hash = excluded.code_hash, attempts = 0,
@@ -387,8 +481,11 @@ async function createEmailCode(email, purpose, payload, heading, subtitle) {
     .run(email, purpose, emailCodeHash(email, purpose, code), now + 600, now + 60, JSON.stringify(payload ?? {}), nowIso());
 
   const delivery = await deliverEmailCode(email, code, heading, subtitle);
-  if (!delivery.ok) db.prepare("DELETE FROM auth_email_codes WHERE email = ? AND purpose = ?").run(email, purpose);
-  return delivery;
+  if (!delivery.ok) {
+    db.prepare("DELETE FROM auth_email_codes WHERE email = ? AND purpose = ?").run(email, purpose);
+    return delivery;
+  }
+  return { ...delivery, resendAfterSeconds: 60 };
 }
 
 function consumeEmailCode(email, purpose, code) {
@@ -419,6 +516,18 @@ function createRegistrationToken(email, payload) {
   return token;
 }
 
+function createAdminChallengeToken(email, method) {
+  db.prepare("DELETE FROM auth_action_tokens WHERE email = ? AND purpose = 'admin-2fa'").run(email);
+  const token = newSessionToken();
+  db.prepare("INSERT INTO auth_action_tokens (token_hash, email, purpose, payload_json, expires_at, created_at) VALUES (?, ?, 'admin-2fa', ?, ?, ?)")
+    .run(hashToken(token), email, JSON.stringify({ method }), nowSeconds() + 600, nowIso());
+  return token;
+}
+
+function clearAdminChallengeTokens(email) {
+  db.prepare("DELETE FROM auth_action_tokens WHERE email = ? AND purpose = 'admin-2fa'").run(email);
+}
+
 function safeHttpUrl(value) {
   try { const url = new URL(value); return ["https:", "http:"].includes(url.protocol) ? url.toString() : ""; } catch { return ""; }
 }
@@ -439,16 +548,26 @@ function gatewayReady() {
   return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET && process.env.RAZORPAY_WEBHOOK_SECRET);
 }
 
-function cookieOptions(maxAgeSeconds = SESSION_SECONDS) {
-  return `Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${isProduction ? "; Secure" : ""}`;
+function isSecureRequest(req) {
+  if (!req) return isProduction;
+  const proto = String(req.get?.("x-forwarded-proto") || req.protocol || "").split(",")[0].trim().toLowerCase();
+  return proto === "https" || Boolean(req.secure) || isProduction;
 }
 
-function setSessionCookie(res, token) {
-  res.setHeader("Set-Cookie", `typeforge_session=${encodeURIComponent(token)}; ${cookieOptions()}`);
+function cookieOptions(maxAgeSeconds = SESSION_SECONDS, req = undefined) {
+  const secure = isSecureRequest(req);
+  if (secure) {
+    return `Path=/; HttpOnly; SameSite=None; Secure; Partitioned; Max-Age=${maxAgeSeconds}`;
+  }
+  return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
 
-function clearSessionCookie(res) {
-  res.setHeader("Set-Cookie", `typeforge_session=; ${cookieOptions(0)}`);
+function setSessionCookie(res, token, req = undefined) {
+  res.setHeader("Set-Cookie", `typeforge_session=${encodeURIComponent(token)}; ${cookieOptions(SESSION_SECONDS, req)}`);
+}
+
+function clearSessionCookie(res, req = undefined) {
+  res.setHeader("Set-Cookie", `typeforge_session=; ${cookieOptions(0, req)}`);
 }
 
 app.use((req, res, next) => {
@@ -462,15 +581,15 @@ app.use((req, res, next) => {
 // Razorpay signatures are calculated over the original body bytes, so this route
 // must be registered before the JSON body parser below.
 app.post("/api/webhooks/razorpay", express.raw({ type: "application/json", limit: "1mb" }), handleRazorpayWebhook);
-app.use(express.json({ limit: "256kb", strict: true }));
+app.use(express.json({ limit: "350kb", strict: true }));
 
-function createUserSession(userId, res) {
+function createUserSession(userId, res, req = undefined) {
   const token = newSessionToken();
   const expiresAt = nowSeconds() + SESSION_SECONDS;
   db.prepare("INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
     .run(hashToken(token), userId, expiresAt, nowIso());
   db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(nowSeconds());
-  setSessionCookie(res, token);
+  setSessionCookie(res, token, req);
 }
 
 function loadUser(req, res, next) {
@@ -544,6 +663,25 @@ function entitlementFor(userId) {
   };
 }
 
+function parsePreferredLanguages(raw) {
+  try {
+    const parsed = JSON.parse(raw || '["english"]');
+    if (!Array.isArray(parsed)) return ["english"];
+    const valid = [...new Set(parsed.filter((item) => item === "english" || item === "hindi"))];
+    return valid.length ? valid : ["english"];
+  } catch {
+    return ["english"];
+  }
+}
+
+function isValidAvatarValue(value) {
+  if (value === null || value === "") return true;
+  if (typeof value !== "string") return false;
+  if (/^preset:[a-z0-9-]{2,32}$/.test(value)) return true;
+  if (value.length <= 240000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return true;
+  return false;
+}
+
 function publicUser(user) {
   if (!user) return null;
   return {
@@ -552,6 +690,16 @@ function publicUser(user) {
     displayName: user.display_name,
     role: user.role,
     leaderboardPublic: Boolean(user.leaderboard_public),
+    avatarUrl: user.avatar_url || null,
+    phone: user.phone || "",
+    onboardingCompleted: Boolean(user.onboarding_completed),
+    preferredLanguages: parsePreferredLanguages(user.preferred_languages_json),
+    englishLevel: user.english_level || null,
+    hindiLevel: user.hindi_level || null,
+    englishBaselineWpm: typeof user.english_baseline_wpm === "number" ? user.english_baseline_wpm : null,
+    hindiBaselineWpm: typeof user.hindi_baseline_wpm === "number" ? user.hindi_baseline_wpm : null,
+    reminderEnabled: Boolean(user.reminder_enabled),
+    reminderTime: typeof user.reminder_time === "string" && /^\d{2}:\d{2}$/.test(user.reminder_time) ? user.reminder_time : "20:00",
     entitlement: entitlementFor(user.id),
   };
 }
@@ -804,11 +952,20 @@ app.post("/api/admin/announcements", loadUser, requireSuperAdmin, (req, res) => 
 });
 
 app.patch("/api/admin/announcements/:id", loadUser, requireSuperAdmin, (req, res) => {
-  const active = req.body?.active === true ? 1 : 0;
-  const result = db.prepare("UPDATE site_announcements SET active = ? WHERE id = ?").run(active, cleanText(req.params.id, 80));
-  if (!result.changes) return error(res, 404, "Announcement was not found.");
-  audit(req.user.id, active ? "announcement.activated" : "announcement.dismissed", "announcement", req.params.id);
-  res.json({ ok: true, active: Boolean(active) });
+  const id = cleanText(req.params.id, 80);
+  const existing = db.prepare("SELECT * FROM site_announcements WHERE id = ?").get(id);
+  if (!existing) return error(res, 404, "Announcement was not found.");
+  const title = req.body?.title !== undefined ? cleanText(req.body.title, 120) : existing.title;
+  const message = req.body?.message !== undefined ? cleanText(req.body.message, 2000) : existing.message;
+  const level = req.body?.level !== undefined ? req.body.level : existing.level;
+  const active = req.body?.active !== undefined ? (req.body.active === true ? 1 : 0) : existing.active;
+  if (title.length < 3 || message.length < 4 || !["info", "warning", "success"].includes(level)) {
+    return error(res, 400, "Enter a valid title, message, and notification level.");
+  }
+  db.prepare("UPDATE site_announcements SET title = ?, message = ?, level = ?, active = ? WHERE id = ?")
+    .run(title, message, level, active, id);
+  audit(req.user.id, "announcement.updated", "announcement", id, { level, active: Boolean(active) });
+  res.json({ ok: true, announcement: { id, title, message, level, active: Boolean(active), created_at: existing.created_at } });
 });
 
 app.delete("/api/admin/announcements/:id", loadUser, requireSuperAdmin, (req, res) => {
@@ -1006,6 +1163,11 @@ app.get("/api/exams/catalog-checks", (_req, res) => {
     if (!latestByPreset.has(row.preset_id)) latestByPreset.set(row.preset_id, mapUploadedExamCheck(row));
   }
   res.json({ checks: [...latestByPreset.values()] });
+});
+
+app.get("/api/exams/rule-overrides", (_req, res) => {
+  const rows = db.prepare("SELECT * FROM exam_rule_overrides ORDER BY updated_at DESC").all();
+  res.json({ overrides: rows.map(mapExamRuleOverride) });
 });
 
 app.post("/api/exams/catalog-verify", loadUser, examRuleCheckLimiter, async (req, res) => {
@@ -1330,13 +1492,54 @@ app.post("/api/daily-tests/:id/submit", loadUser, attemptSubmitLimiter, (req, re
   }
 });
 
+function isEmailVerificationConfigured() {
+  return getSmtpConfig().ready || Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim());
+}
+
 app.get("/api/auth/config", (_req, res) => res.json({
   googleClientId: GOOGLE_CLIENT_ID || null,
-  emailVerificationEnabled: getSmtpConfig().ready || Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()),
+  emailVerificationEnabled: isEmailVerificationConfigured(),
 }));
 
-app.post("/api/auth/register", authLimiter, (_req, res) =>
-  error(res, 410, "Email verification is required. Start with the Create account form."));
+app.post("/api/auth/register", authLimiter, async (req, res) => {
+  if (isEmailVerificationConfigured()) {
+    return error(res, 410, "Email verification is required. Start with the Create account form.");
+  }
+  const email = cleanText(req.body?.email, 254).toLowerCase();
+  const displayName = cleanText(req.body?.displayName, 60);
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  if (displayName.length < 2) return error(res, 400, "Name must contain at least 2 characters.");
+  if (!validEmail(email)) return error(res, 400, "Enter a valid email address.");
+  if (password.length < 8 || password.length > 128) return error(res, 400, "Password must be 8 to 128 characters.");
+  if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(email)) {
+    return res.status(409).json({
+      error: "This account is already in use. Please sign in instead.",
+      code: "EMAIL_IN_USE",
+    });
+  }
+  const { salt, hash } = await hashPassword(password);
+  const userId = randomId();
+  const role = configuredAdminRole(email);
+  try {
+    db.transaction(() => {
+      db.prepare(`INSERT INTO users (id, email, display_name, password_salt, password_hash, role, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(userId, email, displayName, salt, hash, role, nowIso());
+      if (role === "super_admin") transferPrimaryAdminTo(userId);
+    })();
+  } catch (cause) {
+    if (String(cause?.code).includes("CONSTRAINT")) {
+      return res.status(409).json({
+        error: "This account is already in use. Please sign in instead.",
+        code: "EMAIL_IN_USE",
+      });
+    }
+    throw cause;
+  }
+  createUserSession(userId, res, req);
+  const user = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+  return res.status(201).json({ user: publicUser(user) });
+});
 
 app.post("/api/auth/register/request-otp", authCodeLimiter, async (req, res) => {
   const email = cleanText(req.body?.email, 254).toLowerCase();
@@ -1344,11 +1547,19 @@ app.post("/api/auth/register/request-otp", authCodeLimiter, async (req, res) => 
   if (!validEmail(email)) return error(res, 400, "Enter a valid email address.");
   if (displayName.length < 2) return error(res, 400, "Name must contain at least 2 characters.");
   if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(email)) {
-    return error(res, 409, "An account with this email already exists. Sign in or reset its password.");
+    return res.status(409).json({
+      error: "This account is already in use. Please sign in instead.",
+      code: "EMAIL_IN_USE",
+    });
   }
   const result = await createEmailCode(email, "register", { displayName }, "Verify your Typkira email", "Enter this code to verify your email and finish creating your Typkira account.");
-  if (!result.ok) return error(res, result.status, result.message);
-  res.json({ ok: true, message: result.message });
+  if (!result.ok) {
+    return res.status(result.status).json({
+      error: result.message,
+      ...(result.retryAfterSeconds ? { retryAfterSeconds: result.retryAfterSeconds } : {}),
+    });
+  }
+  res.json({ ok: true, message: result.message, resendAfterSeconds: result.resendAfterSeconds ?? 60 });
 });
 
 app.post("/api/auth/register/verify-otp", authCodeVerifyLimiter, (req, res) => {
@@ -1364,7 +1575,7 @@ app.post("/api/auth/register/verify-otp", authCodeVerifyLimiter, (req, res) => {
 app.post("/api/auth/register/complete", authLimiter, async (req, res) => {
   const registrationToken = cleanText(req.body?.registrationToken, 128);
   const password = typeof req.body?.password === "string" ? req.body.password : "";
-  if (password.length < 10 || password.length > 128) return error(res, 400, "Password must be 10 to 128 characters.");
+  if (password.length < 8 || password.length > 128) return error(res, 400, "Password must be 8 to 128 characters.");
   if (!registrationToken) return error(res, 400, "Verify your email before creating the account.");
   const tokenHash = hashToken(registrationToken);
   const action = db.prepare("SELECT * FROM auth_action_tokens WHERE token_hash = ? AND purpose = 'register'").get(tokenHash);
@@ -1372,7 +1583,12 @@ app.post("/api/auth/register/complete", authLimiter, async (req, res) => {
     if (action) db.prepare("DELETE FROM auth_action_tokens WHERE token_hash = ?").run(tokenHash);
     return error(res, 410, "Email verification expired. Request a new verification code.");
   }
-  if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(action.email)) return error(res, 409, "An account with this email already exists.");
+  if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(action.email)) {
+    return res.status(409).json({
+      error: "This account is already in use. Please sign in instead.",
+      code: "EMAIL_IN_USE",
+    });
+  }
   let payload = {};
   try { payload = JSON.parse(action.payload_json) || {}; } catch { payload = {}; }
   const displayName = cleanText(payload.displayName, 60);
@@ -1392,10 +1608,15 @@ app.post("/api/auth/register/complete", authLimiter, async (req, res) => {
     })();
   } catch (cause) {
     if (cause?.status) return error(res, cause.status, cause.message);
-    if (String(cause?.code).includes("CONSTRAINT")) return error(res, 409, "An account with this email already exists.");
+    if (String(cause?.code).includes("CONSTRAINT")) {
+      return res.status(409).json({
+        error: "This account is already in use. Please sign in instead.",
+        code: "EMAIL_IN_USE",
+      });
+    }
     throw cause;
   }
-  createUserSession(userId, res);
+  createUserSession(userId, res, req);
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
   res.status(201).json({ user: publicUser(user) });
 });
@@ -1403,16 +1624,75 @@ app.post("/api/auth/register/complete", authLimiter, async (req, res) => {
 app.post("/api/auth/login", authLimiter, async (req, res) => {
   const email = cleanText(req.body?.email, 254).toLowerCase();
   const password = typeof req.body?.password === "string" ? req.body.password : "";
+  if (!validEmail(email)) return error(res, 400, "Enter a valid email address.");
   const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-  const valid = user ? await verifyPassword(password, user.password_salt, user.password_hash) : false;
-  if (!user || !valid || user.status !== "active") return error(res, 401, "Email or password is incorrect.");
-  if (["admin", "super_admin"].includes(user.role) || configuredAdminRole(email) !== "user") {
-    const sent = await createEmailCode(email, "admin-login", {}, "Typkira administrator sign-in code", "Your password was accepted. Enter this code to finish signing in to the administrator account.");
-    if (!sent.ok) return error(res, sent.status, sent.message);
-    return res.json({ requiresTwoFactor: true, email, message: sent.message });
+  if (!user) {
+    return res.status(404).json({
+      error: "No account found with this email. Please create an account.",
+      code: "ACCOUNT_NOT_FOUND",
+    });
   }
-  createUserSession(user.id, res);
+  if (user.status !== "active") {
+    return res.status(403).json({
+      error: "This account is currently unavailable.",
+      code: "ACCOUNT_DISABLED",
+    });
+  }
+  const valid = await verifyPassword(password, user.password_salt, user.password_hash);
+  if (!valid) {
+    return res.status(401).json({
+      error: "Incorrect password. Please try again.",
+      code: "INCORRECT_PASSWORD",
+    });
+  }
+  if (isEmailVerificationConfigured() && (["admin", "super_admin"].includes(user.role) || configuredAdminRole(email) !== "user")) {
+    const sent = await createEmailCode(email, "admin-login", {}, "Typkira administrator sign-in code", "Your password was accepted. Enter this code to finish signing in to the administrator account.");
+    if (!sent.ok) {
+      return res.status(sent.status).json({
+        error: sent.message,
+        ...(sent.retryAfterSeconds ? { retryAfterSeconds: sent.retryAfterSeconds } : {}),
+      });
+    }
+    const challengeToken = createAdminChallengeToken(email, "password");
+    return res.json({
+      requiresTwoFactor: true,
+      email,
+      challengeToken,
+      resendAfterSeconds: sent.resendAfterSeconds ?? 60,
+      message: sent.message,
+    });
+  }
+  createUserSession(user.id, res, req);
   res.json({ user: publicUser(user) });
+});
+
+app.post("/api/auth/admin/resend-2fa", authCodeLimiter, async (req, res) => {
+  const email = cleanText(req.body?.email, 254).toLowerCase();
+  const challengeToken = cleanText(req.body?.challengeToken, 128);
+  if (!validEmail(email) || !challengeToken) {
+    return error(res, 400, "Your administrator verification session expired. Please sign in again.");
+  }
+  const tokenHash = hashToken(challengeToken);
+  const challenge = db.prepare("SELECT * FROM auth_action_tokens WHERE token_hash = ? AND email = ? AND purpose = 'admin-2fa'").get(tokenHash, email);
+  if (!challenge || challenge.expires_at <= nowSeconds()) {
+    if (challenge) db.prepare("DELETE FROM auth_action_tokens WHERE token_hash = ?").run(tokenHash);
+    return error(res, 410, "Your administrator verification session expired. Please sign in again.");
+  }
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
+  if (!user || user.status !== "active" || (!["admin", "super_admin"].includes(user.role) && configuredAdminRole(email) === "user")) {
+    clearAdminChallengeTokens(email);
+    return error(res, 403, "This administrator account is unavailable.");
+  }
+  const sent = await createEmailCode(email, "admin-login", {}, "Typkira administrator sign-in code", "Enter this new code to finish signing in to the administrator account.");
+  if (!sent.ok) {
+    return res.status(sent.status).json({
+      error: sent.message,
+      ...(sent.retryAfterSeconds ? { retryAfterSeconds: sent.retryAfterSeconds } : {}),
+    });
+  }
+  // Extend the active challenge window cleanly while keeping the same opaque token.
+  db.prepare("UPDATE auth_action_tokens SET expires_at = ? WHERE token_hash = ?").run(nowSeconds() + 600, tokenHash);
+  res.json({ ok: true, resendAfterSeconds: sent.resendAfterSeconds ?? 60, message: sent.message });
 });
 
 app.post("/api/auth/admin/verify-2fa", authCodeVerifyLimiter, (req, res) => {
@@ -1435,7 +1715,8 @@ app.post("/api/auth/admin/verify-2fa", authCodeVerifyLimiter, (req, res) => {
   if (!["admin", "super_admin"].includes(user.role)) {
     return error(res, 403, "The security code was valid, but this email is not configured for administrator access on this API server. Check PRIMARY_ADMIN_EMAIL or SECONDARY_ADMIN_EMAIL and restart the server.");
   }
-  createUserSession(user.id, res);
+  clearAdminChallengeTokens(email);
+  createUserSession(user.id, res, req);
   res.json({ user: publicUser(user) });
 });
 
@@ -1445,10 +1726,23 @@ app.post("/api/auth/forgot-password", authCodeLimiter, async (req, res) => {
   const user = db.prepare("SELECT status FROM users WHERE email = ?").get(email);
   if (user?.status === "active") {
     const sent = await createEmailCode(email, "reset", {}, "Reset your Typkira password", "Use this code to choose a new password for your Typkira account.");
-    if (!sent.ok) return error(res, sent.status, sent.message);
-    return res.json({ ok: true, message: "If an active account uses this email, a reset code has been sent." });
+    if (!sent.ok) {
+      return res.status(sent.status).json({
+        error: sent.message,
+        ...(sent.retryAfterSeconds ? { retryAfterSeconds: sent.retryAfterSeconds } : {}),
+      });
+    }
+    return res.json({
+      ok: true,
+      resendAfterSeconds: sent.resendAfterSeconds ?? 60,
+      message: "If an active account uses this email, a reset code has been sent.",
+    });
   }
-  res.json({ ok: true, message: "If an active account uses this email, a reset code has been sent." });
+  res.json({
+    ok: true,
+    resendAfterSeconds: 60,
+    message: "If an active account uses this email, a reset code has been sent.",
+  });
 });
 
 app.post("/api/auth/reset-password", authCodeVerifyLimiter, async (req, res) => {
@@ -1456,7 +1750,7 @@ app.post("/api/auth/reset-password", authCodeVerifyLimiter, async (req, res) => 
   const code = cleanText(req.body?.code, 6);
   const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
   if (!validEmail(email) || !/^\d{6}$/.test(code)) return error(res, 400, "Enter a valid email address and 6-digit verification code.");
-  if (newPassword.length < 10 || newPassword.length > 128) return error(res, 400, "Password must be 10 to 128 characters.");
+  if (newPassword.length < 8 || newPassword.length > 128) return error(res, 400, "Password must be 8 to 128 characters.");
   const result = consumeEmailCode(email, "reset", code);
   if (!result.ok) return error(res, result.status, result.message);
   const user = db.prepare("SELECT id, status, role FROM users WHERE email = ?").get(email);
@@ -1470,11 +1764,12 @@ app.post("/api/auth/reset-password", authCodeVerifyLimiter, async (req, res) => 
     if (configuredRole === "super_admin" && user.role !== "super_admin") transferPrimaryAdminTo(user.id);
     else if (configuredRole === "admin" && user.role !== "admin") audit(user.id, "user.promoted", "user", user.id, { role: configuredRole });
   })();
-  createUserSession(user.id, res);
+  createUserSession(user.id, res, req);
   res.json({ user: publicUser(db.prepare("SELECT * FROM users WHERE id = ?").get(user.id)) });
 });
 
 app.post("/api/auth/google-sync", authLimiter, async (req, res) => {
+  if (!GOOGLE_CLIENT_ID) return error(res, 503, "Google sign-in is not configured for this environment. Use Email & Password instead.");
   const idToken = cleanText(req.body?.idToken, 8192);
   if (!idToken) return error(res, 400, "Google sign-in did not return an ID token.");
   let tokenInfo;
@@ -1505,19 +1800,31 @@ app.post("/api/auth/google-sync", authLimiter, async (req, res) => {
     }
     user = db.prepare("SELECT * FROM users WHERE id = ?").get(userId);
   }
-  if (["admin", "super_admin"].includes(user.role) || configuredAdminRole(email) !== "user") {
+  if (isEmailVerificationConfigured() && (["admin", "super_admin"].includes(user.role) || configuredAdminRole(email) !== "user")) {
     const sent = await createEmailCode(email, "admin-login", {}, "Typkira administrator sign-in code", "Google sign-in was accepted. Enter this code to finish signing in to the administrator account.");
-    if (!sent.ok) return error(res, sent.status, sent.message);
-    return res.json({ requiresTwoFactor: true, email, message: sent.message });
+    if (!sent.ok) {
+      return res.status(sent.status).json({
+        error: sent.message,
+        ...(sent.retryAfterSeconds ? { retryAfterSeconds: sent.retryAfterSeconds } : {}),
+      });
+    }
+    const challengeToken = createAdminChallengeToken(email, "google");
+    return res.json({
+      requiresTwoFactor: true,
+      email,
+      challengeToken,
+      resendAfterSeconds: sent.resendAfterSeconds ?? 60,
+      message: sent.message,
+    });
   }
-  createUserSession(user.id, res);
+  createUserSession(user.id, res, req);
   res.json({ user: publicUser(user) });
 });
 
 app.post("/api/auth/logout", (req, res) => {
   const token = parseCookies(req.get("cookie")).get("typeforge_session");
   if (token) db.prepare("DELETE FROM auth_sessions WHERE token_hash = ?").run(hashToken(token));
-  clearSessionCookie(res);
+  clearSessionCookie(res, req);
   res.json({ ok: true });
 });
 
@@ -1535,11 +1842,11 @@ app.post("/api/auth/password", loadUser, async (req, res) => {
   const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
   if (!await verifyPassword(oldPassword, user.password_salt, user.password_hash)) return error(res, 400, "Current password is incorrect.");
-  if (newPassword.length < 10 || newPassword.length > 128) return error(res, 400, "New password must be 10 to 128 characters.");
+  if (newPassword.length < 8 || newPassword.length > 128) return error(res, 400, "New password must be 8 to 128 characters.");
   const { salt, hash } = await hashPassword(newPassword);
   db.prepare("UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?").run(salt, hash, user.id);
   db.prepare("DELETE FROM auth_sessions WHERE user_id = ?").run(user.id);
-  createUserSession(user.id, res);
+  createUserSession(user.id, res, req);
   res.json({ ok: true });
 });
 
@@ -1571,6 +1878,91 @@ app.get("/api/account", loadUser, (req, res) => {
 app.patch("/api/account/preferences", loadUser, (req, res) => {
   if (typeof req.body?.leaderboardPublic !== "boolean") return error(res, 400, "Select whether your profile appears on the leaderboard.");
   db.prepare("UPDATE users SET leaderboard_public = ? WHERE id = ?").run(req.body.leaderboardPublic ? 1 : 0, req.user.id);
+  const updated = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
+  res.json({ user: publicUser(updated) });
+});
+
+app.patch("/api/account/profile", loadUser, (req, res) => {
+  const current = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
+  if (!current) return error(res, 404, "Account was not found.");
+  const displayName = req.body?.displayName !== undefined ? cleanText(req.body.displayName, 60) : current.display_name;
+  if (displayName.length < 2) return error(res, 400, "Enter a display name between 2 and 60 characters.");
+
+  let phone = current.phone || null;
+  if (req.body?.phone !== undefined) {
+    const cleanedPhone = cleanText(req.body.phone, 20).replace(/\s+/g, "");
+    if (cleanedPhone && !/^[+]?[\d-]{7,18}$/.test(cleanedPhone)) {
+      return error(res, 400, "Enter a valid phone number or leave it blank.");
+    }
+    phone = cleanedPhone || null;
+  }
+
+  let avatarUrl = current.avatar_url || null;
+  if (req.body?.avatarUrl !== undefined) {
+    const candidate = req.body.avatarUrl;
+    if (!isValidAvatarValue(candidate)) {
+      return error(res, 400, "Choose a valid PNG/JPEG/WebP image under 180 KB or pick a default character.");
+    }
+    avatarUrl = candidate || null;
+  }
+
+  const reminderEnabled = req.body?.reminderEnabled !== undefined ? (req.body.reminderEnabled ? 1 : 0) : (current.reminder_enabled ? 1 : 0);
+  let reminderTime = current.reminder_time || "20:00";
+  if (req.body?.reminderTime !== undefined) {
+    const candidateTime = cleanText(req.body.reminderTime, 5);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(candidateTime)) {
+      return error(res, 400, "Choose a valid reminder time (HH:MM).");
+    }
+    reminderTime = candidateTime;
+  }
+
+  db.prepare(`UPDATE users SET display_name = ?, phone = ?, avatar_url = ?, reminder_enabled = ?, reminder_time = ?, last_active_at = ? WHERE id = ?`)
+    .run(displayName, phone, avatarUrl, reminderEnabled, reminderTime, nowIso(), req.user.id);
+  const updated = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
+  res.json({ user: publicUser(updated) });
+});
+
+app.post("/api/account/onboarding", loadUser, (req, res) => {
+  const allowedLevels = new Set(["beginner", "intermediate", "advanced"]);
+  const rawLanguages = Array.isArray(req.body?.languages) ? req.body.languages : [];
+  const languages = [...new Set(rawLanguages.filter((item) => item === "english" || item === "hindi"))];
+  if (!languages.length) return error(res, 400, "Select at least one language.");
+
+  const englishLevel = languages.includes("english") ? cleanText(req.body?.englishLevel, 20).toLowerCase() : null;
+  const hindiLevel = languages.includes("hindi") ? cleanText(req.body?.hindiLevel, 20).toLowerCase() : null;
+  if (languages.includes("english") && !allowedLevels.has(englishLevel)) {
+    return error(res, 400, "Choose your English typing level.");
+  }
+  if (languages.includes("hindi") && !allowedLevels.has(hindiLevel)) {
+    return error(res, 400, "Choose your Hindi typing level.");
+  }
+
+  const parseWpm = (val) => {
+    if (val === null || val === undefined || val === "") return null;
+    const num = Math.round(Number(val));
+    return Number.isFinite(num) && num >= 1 && num <= 250 ? num : null;
+  };
+  const englishBaselineWpm = parseWpm(req.body?.englishBaselineWpm);
+  const hindiBaselineWpm = parseWpm(req.body?.hindiBaselineWpm);
+
+  if (englishLevel && ["intermediate", "advanced"].includes(englishLevel) && !englishBaselineWpm) {
+    return error(res, 400, "Complete the quick English speed test to verify your level.");
+  }
+  if (hindiLevel && ["intermediate", "advanced"].includes(hindiLevel) && !hindiBaselineWpm) {
+    return error(res, 400, "Complete the quick Hindi speed test to verify your level.");
+  }
+
+  db.prepare(`UPDATE users
+    SET onboarding_completed = 1,
+        preferred_languages_json = ?,
+        english_level = ?,
+        hindi_level = ?,
+        english_baseline_wpm = ?,
+        hindi_baseline_wpm = ?,
+        last_active_at = ?
+    WHERE id = ?`)
+    .run(JSON.stringify(languages), englishLevel, hindiLevel, englishBaselineWpm, hindiBaselineWpm, nowIso(), req.user.id);
+
   const updated = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
   res.json({ user: publicUser(updated) });
 });
@@ -1951,6 +2343,7 @@ app.get(["/api/leaderboard", "/api/leaderboard/global"], loadOptionalUser, (req,
   const period = req.query.period === "week" ? "week" : "all";
   const startDate = period === "week" ? new Date(Date.now() - 7 * 86400000).toISOString() : "1970-01-01T00:00:00.000Z";
   const rows = db.prepare(`SELECT u.id AS userId, u.display_name AS displayName,
+      u.avatar_url AS avatarUrl, u.english_level AS englishLevel, u.hindi_level AS hindiLevel,
       u.leaderboard_public AS leaderboardPublic, COUNT(t.id) AS sessions,
       ROUND(AVG(t.wpm)) AS averageWpm, MAX(t.wpm) AS bestWpm,
       ROUND(AVG(t.accuracy)) AS averageAccuracy
@@ -1958,7 +2351,7 @@ app.get(["/api/leaderboard", "/api/leaderboard/global"], loadOptionalUser, (req,
     WHERE (u.leaderboard_public = 1 OR u.id = ?) AND u.status = 'active' AND t.completed_at >= ?
     GROUP BY u.id HAVING sessions > 0
     ORDER BY bestWpm DESC, averageAccuracy DESC, sessions DESC`).all(req.user?.id ?? "", startDate);
-  const ranked = buildPracticeLeaderboard(rows.map((row) => ({ ...row, leaderboardPublic: Boolean(row.leaderboardPublic) })), req.user?.id ?? "", 10);
+  const ranked = buildPracticeLeaderboard(rows.map((row) => ({ ...row, leaderboardPublic: Boolean(row.leaderboardPublic) })), req.user?.id ?? "", 25);
   res.json({ period, ...ranked });
 });
 
@@ -1994,7 +2387,29 @@ app.get("/api/admin/summary", loadUser, requireSuperAdmin, (_req, res) => {
     UNION ALL
     SELECT user_id FROM first_week_promo_orders WHERE status = 'paid' AND starts_at <= ? AND expires_at > ?
   )`).get(now, now, now, now).count;
-  res.json({ users: count("users"), activeSubscribers, openFeedback: db.prepare("SELECT COUNT(*) AS count FROM feedback WHERE status != 'resolved'").get().count, codes: count("redeem_codes"), redemptions: count("redemptions"), publishedExamProfiles: db.prepare("SELECT COUNT(*) AS count FROM exam_rule_profiles rp JOIN exams e ON e.id = rp.exam_id WHERE rp.is_active = 1 AND e.publication_status = 'published'").get().count, examAttempts: db.prepare("SELECT COUNT(*) AS count FROM exam_attempts").get().count, examParticipants: db.prepare("SELECT COUNT(DISTINCT user_id) AS count FROM exam_attempts WHERE status = 'submitted'").get().count, publishedPassages: db.prepare("SELECT COUNT(*) AS count FROM passages WHERE publication_status = 'published' AND review_status = 'approved'").get().count, dailyTests: db.prepare("SELECT COUNT(*) AS count FROM daily_tests WHERE publication_status IN ('published', 'scheduled')").get().count, paymentsConfigured: SUBSCRIPTIONS_ENABLED && gatewayReady() });
+  const todayStart = `${indiaCalendarDate()}T00:00:00.000Z`;
+  const typingStats = db.prepare("SELECT COUNT(*) AS total, ROUND(AVG(wpm)) AS avgWpm, ROUND(AVG(accuracy)) AS avgAccuracy FROM typing_sessions").get();
+  const activeToday = db.prepare("SELECT COUNT(DISTINCT user_id) AS count FROM typing_sessions WHERE completed_at >= ?").get(todayStart).count;
+  const recentUsers = db.prepare("SELECT id, display_name AS displayName, email, role, english_level AS englishLevel, hindi_level AS hindiLevel, created_at AS createdAt FROM users ORDER BY created_at DESC LIMIT 6").all();
+  res.json({
+    users: count("users"),
+    activeSubscribers,
+    openFeedback: db.prepare("SELECT COUNT(*) AS count FROM feedback WHERE status != 'resolved'").get().count,
+    codes: count("redeem_codes"),
+    redemptions: count("redemptions"),
+    publishedExamProfiles: db.prepare("SELECT COUNT(*) AS count FROM exam_rule_profiles rp JOIN exams e ON e.id = rp.exam_id WHERE rp.is_active = 1 AND e.publication_status = 'published'").get().count,
+    examAttempts: db.prepare("SELECT COUNT(*) AS count FROM exam_attempts").get().count,
+    examParticipants: db.prepare("SELECT COUNT(DISTINCT user_id) AS count FROM exam_attempts WHERE status = 'submitted'").get().count,
+    publishedPassages: db.prepare("SELECT COUNT(*) AS count FROM passages WHERE publication_status = 'published' AND review_status = 'approved'").get().count,
+    dailyTests: db.prepare("SELECT COUNT(*) AS count FROM daily_tests WHERE publication_status IN ('published', 'scheduled')").get().count,
+    typingSessions: typingStats?.total || 0,
+    avgWpm: typingStats?.avgWpm || 0,
+    avgAccuracy: typingStats?.avgAccuracy || 0,
+    activeToday,
+    announcements: db.prepare("SELECT COUNT(*) AS count FROM site_announcements WHERE active = 1").get().count,
+    recentUsers,
+    paymentsConfigured: SUBSCRIPTIONS_ENABLED && gatewayReady(),
+  });
 });
 
 app.get("/api/admin/exams", loadUser, requireAdmin, (_req, res) => {
@@ -2113,6 +2528,48 @@ app.patch("/api/admin/exams/:id", loadUser, requireAdmin, (req, res) => {
   res.json({ ok: true, examId: id, publicationStatus });
 });
 
+app.patch("/api/admin/exams/profiles/:profileId", loadUser, requireAdmin, (req, res) => {
+  const profileId = cleanText(req.params.profileId, 100);
+  const profile = db.prepare(`SELECT rp.*, e.name AS exam_name, e.state, e.description, e.publication_status
+    FROM exam_rule_profiles rp JOIN exams e ON e.id = rp.exam_id WHERE rp.id = ?`).get(profileId);
+  if (!profile) return error(res, 404, "Exam profile was not found.");
+  const examName = cleanText(req.body?.examName ?? profile.exam_name, 160);
+  const state = cleanText(req.body?.state ?? profile.state, 80);
+  const stageName = cleanText(req.body?.stageName ?? profile.stage_name, 100);
+  const language = cleanText(req.body?.language ?? profile.language, 32).toLowerCase();
+  const typingMode = cleanText(req.body?.typingMode ?? profile.typing_mode, 40).toLowerCase();
+  const publicationStatus = req.body?.publicationStatus ?? profile.publication_status;
+  const verificationStatus = req.body?.verificationStatus ?? profile.verification_status;
+  if (examName.length < 2 || state.length < 2 || stageName.length < 2 || !language || !typingMode
+    || !["draft", "published", "archived"].includes(publicationStatus)
+    || !["under-verification", "verified", "deprecated"].includes(verificationStatus)) {
+    return error(res, 400, "Enter valid exam profile details and statuses.");
+  }
+  const now = nowIso();
+  const update = db.transaction(() => {
+    db.prepare("UPDATE exams SET name = ?, state = ?, publication_status = ?, updated_at = ? WHERE id = ?")
+      .run(examName, state, publicationStatus, now, profile.exam_id);
+    db.prepare("UPDATE exam_rule_profiles SET stage_name = ?, language = ?, typing_mode = ?, verification_status = ?, updated_at = ? WHERE id = ?")
+      .run(stageName, language, typingMode, verificationStatus, now, profileId);
+  });
+  update();
+  audit(req.user.id, "exam.profile_edited", "exam-profile", profileId, { examName, state, publicationStatus, verificationStatus });
+  res.json({ ok: true, profileId });
+});
+
+app.delete("/api/admin/exams/profiles/:profileId", loadUser, requireAdmin, (req, res) => {
+  const profileId = cleanText(req.params.profileId, 100);
+  const profile = db.prepare("SELECT id, exam_id FROM exam_rule_profiles WHERE id = ?").get(profileId);
+  if (!profile) return error(res, 404, "Exam profile was not found.");
+  const remove = db.transaction(() => {
+    db.prepare("UPDATE exams SET publication_status = 'archived', updated_at = ? WHERE id = ?").run(nowIso(), profile.exam_id);
+    db.prepare("UPDATE exam_rule_profiles SET is_active = 0, updated_at = ? WHERE id = ?").run(nowIso(), profileId);
+  });
+  remove();
+  audit(req.user.id, "exam.profile_archived", "exam-profile", profileId, {});
+  res.json({ ok: true });
+});
+
 app.post("/api/admin/exams/:id/rules", loadUser, requireAdmin, (req, res) => {
   const profileId = cleanText(req.params.id, 100);
   const profile = db.prepare(`SELECT rp.id, rp.exam_id, rp.active_version, o.id AS organization_id
@@ -2172,6 +2629,160 @@ app.post("/api/admin/rules/:id/publish", loadUser, requireAdmin, (req, res) => {
   publish();
   audit(req.user.id, "exam.rules_published", "exam-rule-version", rule.id, { profileId: rule.profile_id, version: rule.version });
   res.json({ ok: true, ruleVersionId: rule.id, activeVersion: rule.version, publicationStatus: "published" });
+});
+
+app.get("/api/admin/exams/rule-overrides", loadUser, requireAdmin, (_req, res) => {
+  const rows = db.prepare("SELECT * FROM exam_rule_overrides ORDER BY updated_at DESC").all();
+  res.json({
+    overrides: rows.map(mapExamRuleOverride),
+    aiConfigured: isAiVerificationConfigured(),
+  });
+});
+
+app.put("/api/admin/exams/rule-overrides/:presetId", loadUser, requireAdmin, (req, res) => {
+  const presetId = safeSlug(req.params.presetId);
+  if (!presetId) return error(res, 400, "Invalid exam identifier.");
+  const body = req.body ?? {};
+  const examName = cleanText(body.examName, 160);
+  const conductingBody = cleanText(body.conductingBody, 160);
+  const category = cleanText(body.category, 80);
+  const state = cleanText(body.state, 80);
+  const language = cleanText(body.language, 40) || "english";
+  const targetSpeedWpm = Number(body.targetSpeedWpm);
+  const hindiTargetWpm = body.hindiTargetWpm === null || body.hindiTargetWpm === "" || body.hindiTargetWpm === undefined
+    ? null
+    : Number(body.hindiTargetWpm);
+  const durationMinutes = Number(body.durationMinutes);
+  const targetKeystrokes = body.targetKeystrokes === null || body.targetKeystrokes === "" || body.targetKeystrokes === undefined
+    ? null
+    : Math.round(Number(body.targetKeystrokes));
+  const minAccuracyPercent = body.minAccuracyPercent === null || body.minAccuracyPercent === "" || body.minAccuracyPercent === undefined
+    ? null
+    : Number(body.minAccuracyPercent);
+  const backspacePolicy = ["Allowed", "Limited (Counted)", "Disabled"].includes(body.backspacePolicy)
+    ? body.backspacePolicy
+    : "Allowed";
+  const wordHighlightAllowed = body.wordHighlightAllowed ? 1 : 0;
+  const errorRuleLabel = cleanText(body.errorRuleLabel, 220);
+  const sourceUrl = body.sourceUrl ? safeHttpUrl(cleanText(body.sourceUrl, 500)) : "";
+  const notes = cleanText(body.notes, 1000);
+  const verificationStatus = ["verified", "under-verification", "needs-update"].includes(body.verificationStatus)
+    ? body.verificationStatus
+    : "under-verification";
+
+  if (examName.length < 2) return error(res, 400, "Enter a valid exam name.");
+  if (!Number.isFinite(targetSpeedWpm) || targetSpeedWpm < 5 || targetSpeedWpm > 150) {
+    return error(res, 400, "Target speed must be between 5 and 150 WPM.");
+  }
+  if (hindiTargetWpm !== null && (!Number.isFinite(hindiTargetWpm) || hindiTargetWpm < 5 || hindiTargetWpm > 150)) {
+    return error(res, 400, "Hindi target speed must be between 5 and 150 WPM.");
+  }
+  if (!Number.isFinite(durationMinutes) || durationMinutes < 1 || durationMinutes > 60) {
+    return error(res, 400, "Duration must be between 1 and 60 minutes.");
+  }
+  if (targetKeystrokes !== null && (!Number.isFinite(targetKeystrokes) || targetKeystrokes < 50 || targetKeystrokes > 50000)) {
+    return error(res, 400, "Target keystrokes must be between 50 and 50,000.");
+  }
+  if (minAccuracyPercent !== null && (!Number.isFinite(minAccuracyPercent) || minAccuracyPercent < 50 || minAccuracyPercent > 100)) {
+    return error(res, 400, "Minimum accuracy must be between 50% and 100%.");
+  }
+  if (body.sourceUrl && !sourceUrl) return error(res, 400, "Official source URL must start with http:// or https://.");
+
+  const aiVerdict = ["accurate", "needs_review", "mismatch"].includes(body.aiVerdict) ? body.aiVerdict : null;
+  const aiConfidence = Number.isFinite(Number(body.aiConfidence)) ? Math.max(0, Math.min(100, Math.round(Number(body.aiConfidence)))) : null;
+  const aiSummary = body.aiSummary ? cleanText(body.aiSummary, 1000) : null;
+  const aiCheckedAt = body.aiCheckedAt && !Number.isNaN(Date.parse(String(body.aiCheckedAt))) ? String(body.aiCheckedAt) : null;
+  const now = nowIso();
+
+  db.prepare(`
+    INSERT INTO exam_rule_overrides (
+      preset_id, exam_name, conducting_body, category, state, language,
+      target_speed_wpm, hindi_target_wpm, duration_minutes, target_keystrokes,
+      min_accuracy_percent, backspace_policy, word_highlight_allowed,
+      error_rule_label, source_url, notes, verification_status,
+      ai_verdict, ai_confidence, ai_summary, ai_checked_at, updated_by, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(preset_id) DO UPDATE SET
+      exam_name = excluded.exam_name,
+      conducting_body = excluded.conducting_body,
+      category = excluded.category,
+      state = excluded.state,
+      language = excluded.language,
+      target_speed_wpm = excluded.target_speed_wpm,
+      hindi_target_wpm = excluded.hindi_target_wpm,
+      duration_minutes = excluded.duration_minutes,
+      target_keystrokes = excluded.target_keystrokes,
+      min_accuracy_percent = excluded.min_accuracy_percent,
+      backspace_policy = excluded.backspace_policy,
+      word_highlight_allowed = excluded.word_highlight_allowed,
+      error_rule_label = excluded.error_rule_label,
+      source_url = excluded.source_url,
+      notes = excluded.notes,
+      verification_status = excluded.verification_status,
+      ai_verdict = COALESCE(excluded.ai_verdict, exam_rule_overrides.ai_verdict),
+      ai_confidence = COALESCE(excluded.ai_confidence, exam_rule_overrides.ai_confidence),
+      ai_summary = COALESCE(excluded.ai_summary, exam_rule_overrides.ai_summary),
+      ai_checked_at = COALESCE(excluded.ai_checked_at, exam_rule_overrides.ai_checked_at),
+      updated_by = excluded.updated_by,
+      updated_at = excluded.updated_at
+  `).run(
+    presetId, examName, conductingBody, category, state, language,
+    targetSpeedWpm, hindiTargetWpm, durationMinutes, targetKeystrokes,
+    minAccuracyPercent, backspacePolicy, wordHighlightAllowed,
+    errorRuleLabel, sourceUrl, notes, verificationStatus,
+    aiVerdict, aiConfidence, aiSummary, aiCheckedAt, req.user.id, now,
+  );
+  const saved = db.prepare("SELECT * FROM exam_rule_overrides WHERE preset_id = ?").get(presetId);
+  audit(req.user.id, "exam.rule_override_saved", "exam_rule_override", presetId, { targetSpeedWpm, durationMinutes, verificationStatus });
+  res.json({ override: mapExamRuleOverride(saved) });
+});
+
+app.delete("/api/admin/exams/rule-overrides/:presetId", loadUser, requireAdmin, (req, res) => {
+  const presetId = safeSlug(req.params.presetId);
+  if (!presetId) return error(res, 400, "Invalid exam identifier.");
+  db.prepare("DELETE FROM exam_rule_overrides WHERE preset_id = ?").run(presetId);
+  audit(req.user.id, "exam.rule_override_reset", "exam_rule_override", presetId, {});
+  res.json({ ok: true });
+});
+
+app.post("/api/admin/exams/rules/ai-verify", loadUser, requireAdmin, examRuleCheckLimiter, async (req, res) => {
+  if (!isAiVerificationConfigured()) {
+    return error(res, 503, "AI verification needs GEMINI_API_KEY configured in the server environment secrets.");
+  }
+  const body = req.body ?? {};
+  const examName = cleanText(body.examName, 160);
+  const targetSpeedWpm = Number(body.targetSpeedWpm);
+  const durationMinutes = Number(body.durationMinutes);
+  if (examName.length < 2 || !Number.isFinite(targetSpeedWpm) || !Number.isFinite(durationMinutes)) {
+    return error(res, 400, "Provide exam name, target speed, and duration before running AI verification.");
+  }
+  try {
+    const verification = await verifyExamRulesWithAi({
+      examName,
+      conductingBody: cleanText(body.conductingBody, 160),
+      category: cleanText(body.category, 80),
+      state: cleanText(body.state, 80),
+      language: cleanText(body.language, 40),
+      targetSpeedWpm,
+      hindiTargetWpm: body.hindiTargetWpm ? Number(body.hindiTargetWpm) : null,
+      durationMinutes,
+      targetKeystrokes: body.targetKeystrokes ? Number(body.targetKeystrokes) : null,
+      minAccuracyPercent: body.minAccuracyPercent ? Number(body.minAccuracyPercent) : null,
+      backspacePolicy: cleanText(body.backspacePolicy, 40),
+      wordHighlightAllowed: Boolean(body.wordHighlightAllowed),
+      errorRuleLabel: cleanText(body.errorRuleLabel, 220),
+      sourceUrl: cleanText(body.sourceUrl, 500),
+      notes: cleanText(body.notes, 1000),
+    });
+    audit(req.user.id, "exam.rules_ai_verified", "exam_rule", safeSlug(body.presetId) || "custom", {
+      verdict: verification.verdict,
+      confidence: verification.confidence,
+    });
+    res.json({ verification });
+  } catch (cause) {
+    const status = typeof cause?.status === "number" ? cause.status : 502;
+    return error(res, status, cause instanceof Error ? cause.message : "AI verification could not be completed.");
+  }
 });
 
 app.get("/api/admin/passages", loadUser, requireAdmin, (_req, res) => {
@@ -2779,8 +3390,8 @@ app.use((cause, _req, res, _next) => {
   res.status(500).json({ error: "An unexpected server error occurred." });
 });
 
-const server = app.listen(port, () => {
-  console.log(`Typkira API listening on http://localhost:${port}`);
+const server = app.listen(port, "0.0.0.0", () => {
+  console.log(`Typkira API listening on http://0.0.0.0:${port}`);
   console.log(`Database: ${process.env.DATA_DIR || resolve(projectRoot, "data")}`);
   console.log(`Payments: ${SUBSCRIPTIONS_ENABLED && gatewayReady() ? "enabled and configured" : SUBSCRIPTIONS_ENABLED ? "enabled, credentials missing" : "disabled"}`);
 });

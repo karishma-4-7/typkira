@@ -159,3 +159,5 @@ html[data-theme="dark"] .exam-result-review,
 html[data-theme="dark"] .exam-result-word { border-color: #2b3447; }
 html[data-theme="dark"] .exam-result-explanation { color: #d2cbff; background: #201e34; }
 html[data-theme="dark"] .exam-result-no-errors { color: #a7e8c4; }
+html[data-theme="dark"] .exam-passage-error { color: #f5b4be; background: #2d1a22; border-color: #59313d; }
+html[data-theme="dark"] .exam-typing-input:disabled { background: #161c2a; color: #8f98ae; }

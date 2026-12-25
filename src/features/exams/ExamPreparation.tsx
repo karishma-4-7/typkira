@@ -5,6 +5,7 @@ import { api, jsonBody } from "../../api/client";
 import { useAppStore } from "../../app/store";
 import { enqueueAccountSyncOperation } from "../../app/offlineSyncQueue";
 import { useAuth } from "../account/useAuth";
+import { AuthGate } from "../../components/AuthGate";
 import { analyzeTyping, calculateGrossWpm, calculateWpm, splitCharacters } from "../typing/engine/typingEngine";
 import { saveTypingSession } from "../typing/history/typingHistory";
 import { EXAMS_CATALOG } from "./archiveExamCatalog";
@@ -49,7 +50,7 @@ function backspaceBoundary(text: string, caret: number, allowedWords: number): n
 }
 
 export default function ExamPreparation() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [searchParams] = useSearchParams();
   const initialArchivePreset = EXAMS_CATALOG.find((preset) => preset.id === searchParams.get("preset"));
   const initialVerifiedPreset = SSC_CHSL_2026_PRESETS.find((preset) => preset.id === searchParams.get("verified"));
@@ -57,7 +58,8 @@ export default function ExamPreparation() {
   const initialExamName = initialArchivePreset?.name ?? initialVerifiedPreset?.name ?? SSC_CHSL_2026_PRESETS[0].name;
   const initialCategory = inferExamPassageCategory(initialExamName);
   const initialPassage = (passageSeedBank as ExamPracticePassage[]).find((item) => item.language === initialLanguage && item.examCategory === initialCategory) ?? (passageSeedBank as ExamPracticePassage[])[0];
-  const [screen, setScreen] = useState<Screen>("setup");
+  const shouldAutoStart = searchParams.get("autostart") === "1" && Boolean(initialArchivePreset || initialVerifiedPreset);
+  const [screen, setScreen] = useState<Screen>(shouldAutoStart ? "test" : "setup");
   const [examKind, setExamKind] = useState(initialArchivePreset?.id ?? initialVerifiedPreset?.id ?? SSC_CHSL_2026_PRESETS[0].id);
   const [language, setLanguage] = useState<ExamLanguage>(initialLanguage);
   const [examName, setExamName] = useState(initialExamName);
@@ -99,6 +101,23 @@ export default function ExamPreparation() {
   const selectedPreset = SSC_CHSL_2026_PRESETS.find((preset) => preset.id === examKind);
   const selectedArGroup = AR_POPULAR_EXAM_GROUPS.find((group) => `ar-${group.id}` === examKind);
   const selectedArchivePreset = EXAMS_CATALOG.find((preset) => preset.id === examKind);
+
+  useEffect(() => {
+    if (!examKind || examKind === "custom") return;
+    let alive = true;
+    api<{ overrides?: Array<{ presetId: string; examName: string; targetSpeedWpm: number; hindiTargetWpm: number | null; durationMinutes: number; backspacePolicy: string }> }>("/api/exams/rule-overrides")
+      .then((res) => {
+        if (!alive || !Array.isArray(res?.overrides)) return;
+        const match = res.overrides.find((item) => item.presetId === examKind);
+        if (!match) return;
+        setExamName(match.examName);
+        setTargetSpeed(language === "hindi" ? (match.hindiTargetWpm ?? match.targetSpeedWpm) : match.targetSpeedWpm);
+        setDurationSeconds(match.durationMinutes * 60);
+        setBackspaceRule(match.backspacePolicy === "Disabled" ? "disabled" : match.backspacePolicy === "Limited (Counted)" ? "current-word" : "allowed");
+      })
+      .catch(() => { /* fall back to catalog defaults */ });
+    return () => { alive = false; };
+  }, [examKind, language]);
   const matchingPassages = passageBank.filter((item) => item.language === language && item.examCategory === examCategory);
   const otherPassages = passageBank.filter((item) => item.language === language && item.examCategory !== examCategory);
   const isVerifiedProfile = Boolean(selectedPreset);
@@ -389,6 +408,7 @@ export default function ExamPreparation() {
   };
 
   const startTest = () => {
+    if (!user) { setScreen("test"); return; }
     if (passage.trim().length < 50 || !enoughPassage || !examName.trim()) return;
     const passageIds = selectedPassageIds.filter((id) => passageBank.some((item) => item.id === id));
     if (passageIds.length) {
@@ -700,14 +720,27 @@ export default function ExamPreparation() {
                 {wordCount} words · about {estimatedWordsNeeded} are needed for the full session. {enoughPassage ? "Ready to start." : "Add unseen passages to reach the full test length."}
               </div>
               <button type="button" className="primary-button exam-start-button" disabled={!enoughPassage || passage.trim().length < 50 || !examName.trim()} onClick={startTest}>
-                Start exam practice <ArrowRight size={16} />
+                {user ? "Start exam practice" : "Sign in to start test"} <ArrowRight size={16} />
               </button>
             </section>
           </div>
         </>
       )}
 
-      {screen === "test" && (
+      {screen === "test" && !authLoading && !user && (
+        <AuthGate
+          title={`Sign in to start ${examName}`}
+          description="Sign in or create a free account to take timed exam tests and save your speed and accuracy history."
+          backTo="/exams"
+          backLabel="Back to exams"
+        />
+      )}
+
+      {screen === "test" && authLoading && (
+        <div className="panel exam-detail-loading">Checking your account…</div>
+      )}
+
+      {screen === "test" && Boolean(user) && (
         <>
           <div className="exam-live-toolbar">
             <button type="button" className="exam-back-button" onClick={() => setScreen("setup")}><ArrowLeft size={16} /> Change settings</button>

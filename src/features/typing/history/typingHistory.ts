@@ -4,6 +4,7 @@ import type {
   TypingLanguage,
 } from "../data/passages";
 import { getLocalDataOwner, scopedLocalStorageKey } from "../../../app/localDataScope";
+import { recordDailyPracticeSeconds, syncDailyGoalFromHistory } from "../dailyGoal";
 
 const STORAGE_KEY = "typing-platform-session-history-v1";
 const MAX_HISTORY_ITEMS = 500;
@@ -159,6 +160,7 @@ export function mergeTypingHistory(records: unknown[], ownerId = getLocalDataOwn
     const merged = [...byId.values()].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt)).slice(0, MAX_HISTORY_ITEMS);
     window.localStorage.setItem(key, JSON.stringify(merged));
     if (ownerId === getLocalDataOwner()) {
+      syncDailyGoalFromHistory(merged.map((item) => ({ date: item.completedAt, duration: item.elapsedSeconds })));
       window.dispatchEvent(new CustomEvent("typing-platform-history-updated", { detail: { saved: true } }));
     }
   } catch {
@@ -195,6 +197,7 @@ export function saveTypingSession(
       scopedLocalStorageKey(STORAGE_KEY),
       JSON.stringify(updatedHistory)
     );
+    recordDailyPracticeSeconds(record.elapsedSeconds);
     window.dispatchEvent(
       new CustomEvent("typing-platform-history-updated", {
         detail: { passageId: record.passageId },

@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 
-const port = Number(process.env.PORT || 3001);
-const apiUrl = `http://127.0.0.1:${port}/api/health`;
+const apiPort = Number(process.env.TYPEFORGE_API_PORT || 3001);
+const apiUrl = `http://127.0.0.1:${apiPort}/api/health`;
 const children = [];
 
 let stopping = false;
@@ -48,10 +48,23 @@ process.on("SIGINT", () => stop(0));
 process.on("SIGTERM", () => stop(0));
 
 try {
-  const api = track(spawn(process.execPath, ["server/index.js"], { stdio: "inherit" }), "API server");
+  const api = track(
+    spawn(process.execPath, ["server/index.js"], {
+      stdio: "inherit",
+      env: { ...process.env, PORT: String(apiPort) },
+    }),
+    "API server"
+  );
   await waitForApi(api);
-  console.log(`[dev] API ready at http://127.0.0.1:${port}`);
-  track(spawn(process.execPath, [resolve("node_modules/vite/bin/vite.js")], { stdio: "inherit" }), "Vite");
+  console.log(`[dev] API ready at http://127.0.0.1:${apiPort}`);
+  track(
+    spawn(
+      process.execPath,
+      [resolve("node_modules/vite/bin/vite.js"), "--host", "0.0.0.0", "--port", "3000"],
+      { stdio: "inherit" }
+    ),
+    "Vite"
+  );
 } catch (cause) {
   console.error("Development startup failed:", cause instanceof Error ? cause.message : cause);
   stop(1);

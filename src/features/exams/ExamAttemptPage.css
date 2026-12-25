@@ -47,8 +47,15 @@
 .exam-attempt-result-actions { display:flex; justify-content:center; gap:9px; margin-top:4px; }
 .exam-attempt-result-actions a { text-decoration:none; }
 html[data-theme="dark"] .exam-attempt-page { color:#edf0fa; }
+html[data-theme="dark"] .exam-attempt-passage-select,
 html[data-theme="dark"] .exam-attempt-passage,
 html[data-theme="dark"] .exam-attempt-input { color:#e8ebf5; background:#121725; border-color:#343b50; }
+html[data-theme="dark"] .exam-attempt-input:disabled { background:#181e2d; color:#8f98ae; }
+html[data-theme="dark"] .exam-attempt-passage-heading > span { color:#c0c7d8; background:#23293a; }
+html[data-theme="dark"] .exam-attempt-timer { color:#d0caff; background:#242139; border-color:#40376f; }
+html[data-theme="dark"] .exam-attempt-trust { color:#d1caff; background:#24213a; }
+html[data-theme="dark"] .exam-attempt-problem { color:#f5b4be; background:#2d1a22; border-color:#59313d; }
+html[data-theme="dark"] .exam-attempt-result-pending { color:#f0cc8b; background:#2d2417; }
 html[data-theme="dark"] .exam-attempt-rule-note { color:#bbc2d3; background:#191e2b; border-color:#303648; }
 html[data-theme="dark"] .exam-attempt-offline-note { color:#d1caff; background:#24213a; border-color:#454064; }
 html[data-theme="dark"] .exam-attempt-signin { color:#edf0fa; background:#191e2b; border-color:#303648; }

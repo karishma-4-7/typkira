@@ -1,10 +1,13 @@
-
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check, Hand, RotateCcw } from "lucide-react";
+import KeyboardHands from "./KeyboardHands";
+import type { KeyboardLayoutMode } from "./keyboardLayouts";
 import "./TypingLessonExercise.css";
 
 interface TypingLessonExerciseProps {
   title?: string;
   text?: string;
+  language?: KeyboardLayoutMode;
   onComplete?: (result: TypingExerciseResult) => void;
 }
 
@@ -18,25 +21,13 @@ export interface TypingExerciseResult {
   elapsedSeconds: number;
 }
 
-const DEFAULT_TEXT =
-  "Practice regularly to improve your typing speed and accuracy.";
+const DEFAULT_TEXT = "asdf jkl; asdf jkl;";
 
 function getCharacters(value: string): string[] {
-  if (
-    typeof Intl !== "undefined" &&
-    "Segmenter" in Intl
-  ) {
-    const SegmenterConstructor = Intl.Segmenter;
-    const segmenter = new SegmenterConstructor(undefined, {
-      granularity: "grapheme",
-    });
-
-    return Array.from(
-      segmenter.segment(value),
-      (part) => part.segment,
-    );
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    return Array.from(segmenter.segment(value), (part) => part.segment);
   }
-
   return Array.from(value);
 }
 
@@ -52,36 +43,18 @@ function calculateResult(
   let errors = 0;
 
   for (let index = 0; index < typed.length; index += 1) {
-    if (
-      index < target.length &&
-      typed[index] === target[index]
-    ) {
+    if (index < target.length && typed[index] === target[index]) {
       correctCharacters += 1;
     } else {
       errors += 1;
     }
   }
 
-  const accuracy =
-    typed.length === 0
-      ? 100
-      : Math.round((correctCharacters / typed.length) * 100);
-
+  const accuracy = typed.length === 0 ? 100 : Math.round((correctCharacters / typed.length) * 100);
   const safeElapsed = Math.max(0, elapsedSeconds);
   const minutes = safeElapsed / 60;
-
-  const grossWpm =
-    minutes > 0
-      ? Math.round(typed.length / 5 / minutes)
-      : 0;
-
-  const netWpm =
-    minutes > 0
-      ? Math.max(
-          0,
-          Math.round(correctCharacters / 5 / minutes),
-        )
-      : 0;
+  const grossWpm = minutes > 0 ? Math.round(typed.length / 5 / minutes) : 0;
+  const netWpm = minutes > 0 ? Math.max(0, Math.round(correctCharacters / 5 / minutes)) : 0;
 
   return {
     accuracy,
@@ -95,334 +68,180 @@ function calculateResult(
 }
 
 export default function TypingLessonExercise({
-  title = "Typing Practice",
   text = DEFAULT_TEXT,
+  language = "english",
   onComplete,
 }: TypingLessonExerciseProps) {
   const inputId = useId();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const startTimeRef = useRef<number | null>(null);
+  const completedRef = useRef(false);
 
   const [typedText, setTypedText] = useState("");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [showHands, setShowHands] = useState(true);
 
-  const startTimeRef = useRef<number | null>(null);
-  const completedRef = useRef(false);
-
-  const targetCharacters = useMemo(
-    () => getCharacters(text),
-    [text],
-  );
-
-  const typedCharacters = useMemo(
-    () => getCharacters(typedText),
-    [typedText],
-  );
-
-  const result = useMemo(
-    () => calculateResult(text, typedText, elapsedSeconds),
-    [text, typedText, elapsedSeconds],
-  );
+  const targetCharacters = useMemo(() => getCharacters(text), [text]);
+  const typedCharacters = useMemo(() => getCharacters(typedText), [typedText]);
+  const result = useMemo(() => calculateResult(text, typedText, elapsedSeconds), [text, typedText, elapsedSeconds]);
 
   const progress =
     targetCharacters.length === 0
       ? 0
-      : Math.min(
-          100,
-          Math.round(
-            (typedCharacters.length / targetCharacters.length) * 100,
-          ),
-        );
+      : Math.min(100, Math.round((typedCharacters.length / targetCharacters.length) * 100));
 
+  const nextChar = !finished ? targetCharacters[typedCharacters.length] : undefined;
   const minutes = Math.floor(elapsedSeconds / 60);
   const seconds = elapsedSeconds % 60;
 
-  // Timer uses the real start time to avoid interval drift.
   useEffect(() => {
-    if (!started || finished) {
-      return;
-    }
-
+    if (!started || finished) return;
     const timerId = window.setInterval(() => {
-      const startTime = startTimeRef.current;
-
-      if (startTime === null) {
-        return;
-      }
-
-      setElapsedSeconds(
-        Math.floor((Date.now() - startTime) / 1000),
-      );
+      if (startTimeRef.current === null) return;
+      setElapsedSeconds(Math.floor((Date.now() - startTimeRef.current) / 1000));
     }, 250);
-
     return () => window.clearInterval(timerId);
   }, [started, finished]);
 
   function completeExercise(value: string) {
-    if (completedRef.current) {
-      return;
-    }
-
+    if (completedRef.current) return;
     completedRef.current = true;
-
     const elapsed =
-      startTimeRef.current === null
-        ? 0
-        : Math.max(
-            0,
-            Math.floor(
-              (Date.now() - startTimeRef.current) / 1000,
-            ),
-          );
-
+      startTimeRef.current === null ? 0 : Math.max(0, Math.floor((Date.now() - startTimeRef.current) / 1000));
     const finalResult = calculateResult(text, value, elapsed);
-
     setTypedText(value);
     setElapsedSeconds(elapsed);
     setStarted(false);
     setFinished(true);
-
     onComplete?.(finalResult);
   }
 
   function handleTyping(value: string) {
-    if (completedRef.current) {
-      return;
-    }
-
-    const characters = getCharacters(value);
-
-    const limitedValue = characters
-      .slice(0, targetCharacters.length)
-      .join("");
-
-    if (
-      startTimeRef.current === null &&
-      limitedValue.length > 0
-    ) {
+    if (completedRef.current) return;
+    const limitedValue = getCharacters(value).slice(0, targetCharacters.length).join("");
+    if (startTimeRef.current === null && limitedValue.length > 0) {
       startTimeRef.current = Date.now();
       setStarted(true);
     }
-
     setTypedText(limitedValue);
-
-    if (
-      targetCharacters.length > 0 &&
-      getCharacters(limitedValue).length >= targetCharacters.length
-    ) {
+    if (targetCharacters.length > 0 && getCharacters(limitedValue).length >= targetCharacters.length) {
       completeExercise(limitedValue);
     }
-  }
-
-  function finishExercise() {
-    if (completedRef.current || typedCharacters.length === 0) {
-      return;
-    }
-
-    completeExercise(typedText);
   }
 
   function resetExercise() {
     completedRef.current = false;
     startTimeRef.current = null;
-
     setTypedText("");
     setElapsedSeconds(0);
     setStarted(false);
     setFinished(false);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
   }
 
   return (
-    <section className="typing-lesson-exercise">
-      <header className="typing-exercise-heading">
-        <div className="typing-exercise-title-group">
-          <span className="typing-exercise-eyebrow">
-            LESSON PRACTICE
-          </span>
-
-          <h2>{title}</h2>
-
-          <p>
-            Type the passage below and focus on accuracy first.
-          </p>
-        </div>
-
-        <div
-          className="typing-exercise-timer"
-          role="timer"
-          aria-label={`Elapsed time: ${minutes} minutes and ${seconds} seconds`}
-        >
-          <span className="typing-exercise-timer-dot" />
-          <span>{String(minutes).padStart(2, "0")}</span>
-          <span className="typing-exercise-timer-colon">:</span>
-          <span>{String(seconds).padStart(2, "0")}</span>
-        </div>
-      </header>
-
-      <div className="typing-exercise-stats">
-        <div className="typing-exercise-stat">
-          <span className="typing-exercise-stat-label">
-            Accuracy
-          </span>
+    <div className="le-root">
+      {/* Slim inline metrics strip — zero nested cards */}
+      <div className="le-stats" aria-live="polite">
+        <div className="le-stat">
           <strong>{result.accuracy}%</strong>
-          <span className="typing-exercise-stat-note">
-            Correct characters
-          </span>
+          <span>Accuracy</span>
         </div>
-
-        <div className="typing-exercise-stat">
-          <span className="typing-exercise-stat-label">
-            Net WPM
-          </span>
+        <div className="le-stat">
           <strong>{result.netWpm}</strong>
-          <span className="typing-exercise-stat-note">
-            Effective speed
-          </span>
+          <span>WPM</span>
+        </div>
+        <div className="le-stat">
+          <strong className={result.errors > 0 ? "is-err" : ""}>{result.errors}</strong>
+          <span>Errors</span>
+        </div>
+        <div className="le-stat">
+          <strong>{minutes}:{String(seconds).padStart(2, "0")}</strong>
+          <span>Time</span>
         </div>
 
-        <div className="typing-exercise-stat">
-          <span className="typing-exercise-stat-label">
-            Gross WPM
-          </span>
-          <strong>{result.grossWpm}</strong>
-          <span className="typing-exercise-stat-note">
-            Overall speed
-          </span>
-        </div>
-
-        <div className="typing-exercise-stat">
-          <span className="typing-exercise-stat-label">
-            Errors
-          </span>
-          <strong className={result.errors > 0 ? "has-errors" : ""}>
-            {result.errors}
-          </strong>
-          <span className="typing-exercise-stat-note">
-            Incorrect characters
-          </span>
-        </div>
-      </div>
-
-      <div className="typing-exercise-progress">
-        <div className="typing-exercise-progress-heading">
-          <span>Passage progress</span>
-          <strong>{progress}%</strong>
-        </div>
-
-        <div
-          className="typing-exercise-progress-track"
-          role="progressbar"
-          aria-label="Passage progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
-        >
-          <div
-            className="typing-exercise-progress-fill"
-            style={{ width: `${progress}%` }}
-          />
+        <div className="le-stat-actions">
+          <button
+            type="button"
+            className={`le-chip-btn ${showHands ? "is-active" : ""}`}
+            onClick={() => setShowHands((v) => !v)}
+            aria-pressed={showHands}
+          >
+            <Hand size={14} />
+            <span>Hands</span>
+          </button>
+          <button type="button" className="le-chip-btn" onClick={resetExercise}>
+            <RotateCcw size={14} />
+            <span>Restart</span>
+          </button>
         </div>
       </div>
 
-      <div className="typing-target-text" aria-label="Text to type">
+      <div className="le-progress" role="progressbar" aria-label="Lesson progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+        <div style={{ width: `${progress}%` }} />
+      </div>
+
+      {/* Large TypingClub-style target prompt */}
+      <div
+        className="le-prompt"
+        aria-label="Text to type"
+        onClick={() => inputRef.current?.focus()}
+      >
         {targetCharacters.map((character, index) => {
-          let className = "pending";
-
+          let cls = "pending";
           if (index < typedCharacters.length) {
-            className =
-              typedCharacters[index] === character
-                ? "correct"
-                : "incorrect";
-          } else if (
-            index === typedCharacters.length &&
-            !finished
-          ) {
-            className = "current";
+            cls = typedCharacters[index] === character ? "correct" : "incorrect";
+          } else if (index === typedCharacters.length && !finished) {
+            cls = "current";
           }
-
           return (
-            <span
-              key={`${index}-${character}`}
-              className={`typing-target-character ${className}`}
-            >
-              {character}
+            <span key={`${index}-${character}`} className={`le-ch ${cls}`}>
+              {character === " " ? "\u00a0" : character}
             </span>
           );
         })}
       </div>
 
-      <label
-        className="typing-exercise-input-label"
-        htmlFor={inputId}
-      >
-        Your typing
+      <label htmlFor={inputId} className="sr-only">
+        Type the prompt above
       </label>
-
       <textarea
+        ref={inputRef}
         id={inputId}
-        className="typing-exercise-input"
+        className="le-input"
+        rows={1}
         value={typedText}
         onChange={(event) => handleTyping(event.target.value)}
-        placeholder="Start typing the displayed passage here..."
+        placeholder={finished ? "Lesson complete!" : "Start typing here…"}
         disabled={finished || targetCharacters.length === 0}
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
-        aria-describedby={`${inputId}-hint`}
+        autoComplete="off"
+        autoFocus
       />
 
-      <p
-        id={`${inputId}-hint`}
-        className="typing-exercise-hint"
-      >
-        The timer starts with your first character. Green means
-        correct, red means incorrect. You can finish early at any time.
-      </p>
-
-      <div className="typing-exercise-actions">
-        <button
-          type="button"
-          className="typing-exercise-button primary"
-          onClick={finishExercise}
-          disabled={finished || typedCharacters.length === 0}
-        >
-          Finish exercise
-        </button>
-
-        <button
-          type="button"
-          className="typing-exercise-button secondary"
-          onClick={resetExercise}
-        >
-          <span aria-hidden="true">↻</span>
-          Restart
-        </button>
-      </div>
-
       {finished && (
-        <div className="typing-exercise-result" role="status">
-          <div
-            className="typing-exercise-result-icon"
-            aria-hidden="true"
-          >
-            ✓
+        <div className="le-done" role="status">
+          <div className="le-done-icon"><Check size={18} /></div>
+          <div className="le-done-copy">
+            <strong>Lesson complete</strong>
+            <span>{result.accuracy}% accuracy · {result.netWpm} WPM · {result.errors} errors</span>
           </div>
-
-          <div className="typing-exercise-result-content">
-            <h3>Exercise complete!</h3>
-
-            <p>
-              Accuracy: {result.accuracy}% · Net speed:{" "}
-              {result.netWpm} WPM · Errors: {result.errors}
-            </p>
-
-            <p className="typing-exercise-result-note">
-              Time: {minutes}m {seconds}s. Review the highlighted
-              characters and practise again to improve.
-            </p>
-          </div>
+          <button type="button" className="primary-button" onClick={resetExercise}>
+            Practice again
+          </button>
         </div>
       )}
-    </section>
+
+      {/* Live interactive keyboard with translucent hands synced to the next letter */}
+      <KeyboardHands
+        layout={language}
+        targetChar={nextChar}
+        showHands={showHands}
+      />
+    </div>
   );
 }

@@ -54,3 +54,46 @@ export function saveDailyGoalMinutes(value: number): DailyGoalSnapshot {
   publishDailyGoalSnapshot(snapshot);
   return snapshot;
 }
+
+export function recordDailyPracticeSeconds(seconds: number): DailyGoalSnapshot {
+  const safeAdd = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0;
+  const current = readDailyGoalSnapshot();
+  const nextSeconds = current.practiceSeconds + safeAdd;
+  const today = todayKey();
+  try {
+    localStorage.setItem(DAILY_DATE_KEY, today);
+    localStorage.setItem(DAILY_SECONDS_KEY, String(nextSeconds));
+  } catch {
+    // ignore storage errors
+  }
+  const snapshot = { goalMinutes: current.goalMinutes, practiceSeconds: nextSeconds };
+  publishDailyGoalSnapshot(snapshot);
+  return snapshot;
+}
+
+export function syncDailyGoalFromHistory(history: Array<{ date?: string; duration?: number }>): DailyGoalSnapshot {
+  const today = todayKey();
+  let totalSeconds = 0;
+  for (const item of history) {
+    if (!item?.date) continue;
+    const parsed = new Date(item.date);
+    if (Number.isNaN(parsed.getTime())) continue;
+    const itemKey = [parsed.getFullYear(), String(parsed.getMonth() + 1).padStart(2, "0"), String(parsed.getDate()).padStart(2, "0")].join("-");
+    if (itemKey === today && Number.isFinite(item.duration) && (item.duration ?? 0) > 0) {
+      totalSeconds += Math.round(item.duration ?? 0);
+    }
+  }
+  const current = readDailyGoalSnapshot();
+  const nextSeconds = Math.max(current.practiceSeconds, totalSeconds);
+  if (nextSeconds !== current.practiceSeconds) {
+    try {
+      localStorage.setItem(DAILY_DATE_KEY, today);
+      localStorage.setItem(DAILY_SECONDS_KEY, String(nextSeconds));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  const snapshot = { goalMinutes: current.goalMinutes, practiceSeconds: nextSeconds };
+  publishDailyGoalSnapshot(snapshot);
+  return snapshot;
+}

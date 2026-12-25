@@ -13,6 +13,12 @@ export function requestOriginAllowed(req, options = {}) {
   const requestOrigin = `${req.protocol}://${req.get("host")}`;
   if (originUrl.origin === requestOrigin) return true;
 
+  const forwardedProto = String(req.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
+  const forwardedHost = String(req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim();
+  if ((forwardedProto === "https" || forwardedProto === "http") && forwardedHost) {
+    if (originUrl.origin === `${forwardedProto}://${forwardedHost}`) return true;
+  }
+
   const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
   if (
     !isProduction &&

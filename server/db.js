@@ -241,6 +241,16 @@ function ensureColumn(table, column, declaration) {
 
 ensureColumn("game_progress", "completed_levels_json", "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn("game_progress", "processed_event_ids_json", "TEXT NOT NULL DEFAULT '[]'");
+ensureColumn("users", "avatar_url", "TEXT");
+ensureColumn("users", "phone", "TEXT");
+ensureColumn("users", "onboarding_completed", "INTEGER NOT NULL DEFAULT 0");
+ensureColumn("users", "preferred_languages_json", "TEXT NOT NULL DEFAULT '[\"english\"]'");
+ensureColumn("users", "english_level", "TEXT");
+ensureColumn("users", "hindi_level", "TEXT");
+ensureColumn("users", "english_baseline_wpm", "INTEGER");
+ensureColumn("users", "hindi_baseline_wpm", "INTEGER");
+ensureColumn("users", "reminder_enabled", "INTEGER NOT NULL DEFAULT 0");
+ensureColumn("users", "reminder_time", "TEXT NOT NULL DEFAULT '20:00'");
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS schema_migrations (

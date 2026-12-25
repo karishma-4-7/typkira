@@ -1,4 +1,4 @@
-﻿
+
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -15,10 +15,9 @@ import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
+  Bell,
   BookOpen,
-  CheckCircle2,
   ChevronRight,
-  Clock3,
   Code2,
   Crown,
   Flame,
@@ -49,21 +48,24 @@ const ExamDirectory = lazy(() => import("./features/exams/ExamDirectory"));
 const ExamProfilePage = lazy(() => import("./features/exams/ExamProfilePage"));
 const ExamAttemptPage = lazy(() => import("./features/exams/ExamAttemptPage"));
 const LiveArenaPage = lazy(() => import("./features/arena/LiveArenaPage"));
-import { GAME_INTEGRATIONS, getGameIntegration, getGameSkillSnapshot } from "./features/games/gameRegistry";
-import { recommendNextGameChallenge } from "./features/games/adaptiveGameChallenge";
+import { GAME_INTEGRATIONS, getGameIntegration } from "./features/games/gameRegistry";
 import { persistActiveAccountSnapshot, switchLocalDataScope, useAppStore, type GameProgressState } from "./app/store";
 import { acknowledgeSyncOperations, clearPendingSyncOperationsOfKind, deferSyncOperations, enqueueAccountSyncOperation, listPendingSyncOperations } from "./app/offlineSyncQueue";
 import { api, jsonBody } from "./api/client";
 import { AuthProvider } from "./features/account/AuthContext";
 import { useAuth } from "./features/account/useAuth";
+import { AuthGate } from "./components/AuthGate";
 import { getLessonProgress, saveLessonProgress } from "./features/typing/history/typingLessonProgress";
 import { clearTypingHistory, getTypingHistory, mergeTypingHistory, type TypingSessionRecord } from "./features/typing/history/typingHistory";
-import { calculateCurrentPracticeStreak, filterTypingSessions, summarizeDailyPractice, summarizeTypingSessions, type AnalyticsRange } from "./features/account/typingAnalytics";
 const AccountSettingsPage = lazy(() => import("./features/account/AccountPages").then((module) => ({ default: module.AccountSettingsPage })));
 const AuthPage = lazy(() => import("./features/account/AccountPages").then((module) => ({ default: module.AuthPage })));
 const AdminPage = lazy(() => import("./features/account/AdminPage"));
 const LeaderboardPage = lazy(() => import("./features/account/LeaderboardPage"));
-import { readDailyGoalSnapshot, saveDailyGoalMinutes, DAILY_GOAL_EVENT, type DailyGoalSnapshot } from "./features/typing/dailyGoal";
+const AnalyticsDashboard = lazy(() => import("./features/account/AnalyticsDashboard"));
+import { UserAvatar } from "./features/account/avatars";
+import { OnboardingModal } from "./features/account/OnboardingModal";
+import { checkAndSendDailyReminders } from "./app/notifications";
+import { readDailyGoalSnapshot, saveDailyGoalMinutes, syncDailyGoalFromHistory, DAILY_GOAL_EVENT, type DailyGoalSnapshot } from "./features/typing/dailyGoal";
 import { useThemePreference } from "./app/theme";
 import "./index.css";
 
@@ -121,13 +123,15 @@ function AppShell() {
   const serviceWorkerActivationRequested = useRef(false);
   const location = useLocation();
   const isGameRoute = /^\/games\/[^/]+\/?$/u.test(location.pathname);
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const userId = user?.id;
   const sessions = useAppStore((s) => s.sessions);
   const gameProgress = useAppStore((s) => s.gameProgress);
   const [syncState, setSyncState] = useState<{ owner: string; status: string }>({ owner: "", status: "local" });
   const [announcements, setAnnouncements] = useState<SiteNotice[]>([]);
   const [dismissedAnnouncements, setDismissedAnnouncements] = useState<string[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [dailyGoal, setDailyGoal] = useState<DailyGoalSnapshot>(readDailyGoalSnapshot);
   const streak = calculateStreak(sessions.map((session) => session.date));
   const practiceMinutes = Math.floor(
@@ -205,13 +209,28 @@ function AppShell() {
         : readDailyGoalSnapshot();
       if (snapshot) setDailyGoal(snapshot);
     };
+    const syncFromHistory = () => {
+      const history = getTypingHistory();
+      setDailyGoal(syncDailyGoalFromHistory(history.map((item) => ({ date: item.completedAt, duration: item.elapsedSeconds }))));
+    };
+    syncFromHistory();
     window.addEventListener(DAILY_GOAL_EVENT, refreshGoal);
+    window.addEventListener("typing-platform-history-updated", syncFromHistory);
     window.addEventListener("storage", refreshGoal);
     return () => {
       window.removeEventListener(DAILY_GOAL_EVENT, refreshGoal);
+      window.removeEventListener("typing-platform-history-updated", syncFromHistory);
       window.removeEventListener("storage", refreshGoal);
     };
-  }, []);
+  }, [userId]);
+
+  useEffect(() => {
+    void checkAndSendDailyReminders(streak);
+    const interval = window.setInterval(() => {
+      void checkAndSendDailyReminders(streak);
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [streak]);
 
   useEffect(() => {
     switchLocalDataScope(user?.id ?? null);
@@ -317,21 +336,6 @@ function AppShell() {
             : location.pathname === "/admin"
               ? "Admin panel"
       : "Typing Platform");
-  const syncLabel = !browserOnline
-    ? "Offline · saved locally"
-    : backendOnline === null
-      ? "Checking connection…"
-      : !backendOnline
-        ? "Server unavailable · saved locally"
-        : !user
-          ? "Online · practice saved locally"
-          : syncState.owner !== user.id || syncState.status === "local"
-            ? "Sync pending"
-            : syncState.status === "syncing"
-              ? "Syncing progress…"
-              : syncState.status === "retry"
-                ? "Sync failed · saved locally"
-                : "Online · synced";
   const syncTone = !browserOnline || backendOnline === false
     ? "offline"
     : backendOnline === null
@@ -487,10 +491,12 @@ function AppShell() {
           </div>
 
           <div className="topbar-right">
-            <div className={`sync-status sync-status-${syncTone}`} role="status" aria-live="polite" title={syncLabel}>
-              <span className="sync-status-dot" aria-hidden="true" />
-              <span>{syncLabel}</span>
-            </div>
+            {(!browserOnline || backendOnline === false) && (
+              <div className={`sync-status sync-status-${syncTone}`} role="status" aria-live="polite" title="Offline — progress saves locally and syncs automatically when reconnected">
+                <span className="sync-status-dot" aria-hidden="true" />
+                <span>Offline</span>
+              </div>
+            )}
 
             {serviceWorkerUpdateReady && <button className="sw-update-button" type="button" title="Apply the available update and reload" onClick={async () => {
               const registration = await navigator.serviceWorker.getRegistration();
@@ -500,10 +506,56 @@ function AppShell() {
               }
             }}><RefreshCw size={14} /><span>Update ready</span></button>}
 
-            <div className="streak-pill">
+            <div className="streak-pill" title={`${streak} day typing streak`}>
               <Flame size={16} />
               <strong>{streak}</strong>
               <span>day streak</span>
+            </div>
+
+            <div className="tf-notify-wrap">
+              <button
+                type="button"
+                className="topbar-icon-link tf-notify-btn"
+                aria-label="Notifications"
+                title="Notifications"
+                onClick={() => setNotificationsOpen((prev) => !prev)}
+              >
+                <Bell size={18} />
+                {announcements.filter((item) => item.active && !dismissedAnnouncements.includes(item.id)).length > 0 && (
+                  <span className="tf-notify-count">
+                    {announcements.filter((item) => item.active && !dismissedAnnouncements.includes(item.id)).length}
+                  </span>
+                )}
+              </button>
+
+              {notificationsOpen && (
+                <div className="tf-notify-popover" role="dialog" aria-label="Notifications">
+                  <div className="tf-notify-popover-head">
+                    <strong>Notifications</strong>
+                    <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Close notifications"><X size={14} /></button>
+                  </div>
+                  <div className="tf-notify-item">
+                    <strong>Daily Goal</strong>
+                    <p>
+                      {Math.floor(dailyGoal.practiceSeconds / 60)} / {dailyGoal.goalMinutes} min practiced today
+                      {dailyGoal.practiceSeconds >= dailyGoal.goalMinutes * 60 ? " · Completed!" : ""}
+                    </p>
+                  </div>
+                  <div className="tf-notify-item">
+                    <strong>Typing Streak</strong>
+                    <p>{streak > 0 ? `${streak} day streak active` : "Start a session today to begin your streak."}</p>
+                  </div>
+                  {announcements.filter((item) => item.active).slice(0, 4).map((item) => (
+                    <div className={`tf-notify-item level-${item.level}`} key={item.id}>
+                      <strong>{item.title}</strong>
+                      <p>{item.message}</p>
+                    </div>
+                  ))}
+                  <NavLink to="/account" className="tf-notify-settings-link" onClick={() => setNotificationsOpen(false)}>
+                    Manage reminder alerts
+                  </NavLink>
+                </div>
+              )}
             </div>
 
             <NavLink to="/settings" className="topbar-icon-link" aria-label="Settings" title="Settings" onClick={() => setMobileMenu(false)}>
@@ -511,7 +563,7 @@ function AppShell() {
             </NavLink>
 
             <NavLink to="/account" className="account-top-link" title={user?.email || "Sign in"}>
-              <div className="avatar">{user?.displayName.slice(0, 1).toUpperCase() || "T"}</div>
+              <UserAvatar avatarUrl={user?.avatarUrl} name={user?.displayName || "Typkira"} size={30} />
               {user && <span>{user.displayName}</span>}
             </NavLink>
           </div>
@@ -547,7 +599,7 @@ function AppShell() {
             <Route path="/exams/:id/:mode" element={<ExamAttemptPage />} />
             <Route path="/exams/:id" element={<ExamProfilePage />} />
 
-            <Route path="/progress" element={<Progress />} />
+            <Route path="/progress" element={<AnalyticsDashboard />} />
 
             <Route path="/account" element={<AccountSettingsPage />} />
             <Route path="/login" element={<AuthPage />} />
@@ -563,6 +615,17 @@ function AppShell() {
             <Route path="*" element={<NotFound />} />
           </Routes>
           </Suspense>
+          {user && !user.onboardingCompleted && !onboardingDismissed && (
+            <OnboardingModal
+              open
+              initialUser={user}
+              onSkip={() => setOnboardingDismissed(true)}
+              onComplete={(updated) => {
+                setUser(updated);
+                setOnboardingDismissed(true);
+              }}
+            />
+          )}
         </div>
 
         <footer className="app-footer">
@@ -642,11 +705,6 @@ function Dashboard() {
     <>
       <section className="hero-panel">
         <div className="hero-copy">
-          <div className="hero-kicker">
-            <Sparkles size={15} />
-            YOUR PERSONAL TYPING WORKSPACE
-          </div>
-
           <h1>
             Turn every keystroke
             <br />
@@ -654,8 +712,7 @@ function Dashboard() {
           </h1>
 
           <p>
-            Practise with purpose. Strengthen your accuracy,
-            improve your speed, and build skills that last.
+            Practise with purpose. Build accuracy, improve speed, and prepare for exams.
           </p>
 
           <div className="hero-actions">
@@ -666,11 +723,6 @@ function Dashboard() {
             <NavLink to="/games" className="secondary-button">
               Explore games
             </NavLink>
-          </div>
-
-          <div className="hero-note">
-            <CheckCircle2 size={15} />
-            All practice features are open during the beta.
           </div>
         </div>
 
@@ -705,7 +757,6 @@ function Dashboard() {
 
       <div className="section-row">
         <div>
-          <div className="eyebrow">YOUR OVERVIEW</div>
           <h2>Learning snapshot</h2>
         </div>
 
@@ -722,7 +773,7 @@ function Dashboard() {
           unit="WPM"
           note={
             sessions.length
-              ? "Across saved sessions"
+              ? "Across completed sessions"
               : "Complete your first test"
           }
         />
@@ -734,8 +785,8 @@ function Dashboard() {
           unit="%"
           note={
             sessions.length
-              ? "Across saved sessions"
-              : "Your precision matters"
+              ? "Across completed sessions"
+              : "Precision first"
           }
         />
 
@@ -744,7 +795,7 @@ function Dashboard() {
           label="Practice sessions"
           value={`${sessions.length}`}
           unit=""
-          note="Saved on this device"
+          note={sessions.length ? "Total completed" : "No sessions yet"}
         />
 
         <StatCard
@@ -752,7 +803,7 @@ function Dashboard() {
           label="Mastery level"
           value={`${masteryLevel}`}
           unit=""
-          note={`${totalXP} XP across practice and games`}
+          note={`${totalXP} XP earned`}
         />
       </div>
 
@@ -760,7 +811,6 @@ function Dashboard() {
 
       <div className="section-row lower-heading">
         <div>
-          <div className="eyebrow">PICK YOUR NEXT STEP</div>
           <h2>Choose your path</h2>
         </div>
       </div>
@@ -854,6 +904,7 @@ function PathCard({
 }
 
 function Games() {
+  const { user } = useAuth();
   const progressByGame = useAppStore((state) => state.gameProgress);
 
   return (
@@ -861,8 +912,17 @@ function Games() {
       <SectionHeading
         eyebrow="GAMES & ARENA"
         title="Games & Arena"
-        description="Play a typing game or join a live race."
+        description={user ? "Play a typing game or join a live race." : "Sign in to play typing games or join a live race."}
       />
+
+      {!user && (
+        <div className="games-signin-strip" role="status">
+          <span>Sign in is required to play games and save your score.</span>
+          <NavLink className="primary-button" to="/account?returnTo=%2Fgames">
+            <LogIn size={15} /> Sign in
+          </NavLink>
+        </div>
+      )}
 
       <div className="games-banner">
         <div className="games-banner-icon">
@@ -897,13 +957,22 @@ function Games() {
         <div className="games-grid">
           {GAME_INTEGRATIONS.map(({ definition }) => {
             const progress = progressByGame[definition.id];
+            const target = user ? `/games/${definition.id}` : `/account?returnTo=${encodeURIComponent(`/games/${definition.id}`)}`;
             return (
-              <NavLink to={`/games/${definition.id}`} className="game-card game-integrated-card" key={definition.id}>
-                <div className="game-art"><img src={definition.artworkUrl} alt={`${definition.name} game artwork`} loading="lazy" /><span className="game-art-play"><Gamepad2 size={25} /> PLAY</span></div>
+              <NavLink to={target} className="game-card game-integrated-card" key={definition.id}>
+                <div className="game-art">
+                  <img src={definition.artworkUrl} alt={`${definition.name} game artwork`} loading="lazy" />
+                  <span className="game-art-play">
+                    {user ? <><Gamepad2 size={25} /> PLAY</> : <><LogIn size={20} /> SIGN IN</>}
+                  </span>
+                </div>
                 <div className="game-card-body">
                   <h3>{definition.name}</h3>
                   <p>{definition.description}</p>
-                  <div className="game-card-bottom"><span>Level {progress?.currentLevel ?? 1}</span><span className="round-arrow"><ArrowRight size={16} /></span></div>
+                  <div className="game-card-bottom">
+                    <span>{user ? `Level ${progress?.currentLevel ?? 1}` : "Sign in to play"}</span>
+                    <span className="round-arrow"><ArrowRight size={16} /></span>
+                  </div>
                 </div>
               </NavLink>
             );
@@ -923,7 +992,7 @@ function GameRunner() {
   const integration = useMemo(() => getGameIntegration(gameId, retryAttempt), [gameId, retryAttempt]);
   const progress = useAppStore((state) => state.gameProgress[gameId]);
   const recordGameProgress = useAppStore((state) => state.recordGameProgress);
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const userId = user?.id;
 
   useEffect(() => {
@@ -953,6 +1022,17 @@ function GameRunner() {
   );
 
   if (!integration) return <NotFound />;
+  if (authLoading) return <div className="panel game-loading" role="status"><Gamepad2 size={20} /> Checking your account…</div>;
+  if (!user) {
+    return (
+      <AuthGate
+        title={`Sign in to play ${integration.definition.name}`}
+        description="Create a free account or sign in to play typing games, earn XP, and appear on the leaderboard."
+        backTo="/games"
+        backLabel="Back to games library"
+      />
+    );
+  }
 
   const initialProgress: GameProgressState = progress ?? {
     currentLevel: 1,
@@ -983,266 +1063,6 @@ function GameRunner() {
         </Suspense>
       </GameLoadBoundary>
     </section>
-  );
-}
-
-function TypingTrendChart({
-  title,
-  unit,
-  sessions,
-  field,
-}: {
-  title: string;
-  unit: "WPM" | "%";
-  sessions: TypingSessionRecord[];
-  field: "netWpm" | "accuracy";
-}) {
-  const points = sessions.slice(-40);
-  const values = points.map((session) => session[field]);
-  const maximum = unit === "%" ? 100 : Math.max(10, Math.ceil(Math.max(...values, 0) / 10) * 10);
-  const left = 30;
-  const right = 10;
-  const top = 12;
-  const bottom = 24;
-  const width = 640;
-  const height = 190;
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const coordinates = points.map((session, index) => ({
-    x: left + (points.length === 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth),
-    y: top + plotHeight - (Math.max(0, session[field]) / maximum) * plotHeight,
-    session,
-  }));
-  const line = coordinates.map(({ x, y }) => `${x},${y}`).join(" ");
-  const dateLabel = (value: string) => new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-
-  return (
-    <article className="typing-trend-card">
-      <div className="typing-trend-card-heading"><h3>{title}</h3><span>{points.length} data points</span></div>
-      <svg className="typing-trend-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title} trend from ${dateLabel(points[0].completedAt)} to ${dateLabel(points[points.length - 1].completedAt)}`}>
-        {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
-          const y = top + plotHeight * fraction;
-          const label = Math.round(maximum * (1 - fraction));
-          return <g key={fraction}><line x1={left} y1={y} x2={width - right} y2={y} className="typing-trend-gridline" /><text x={left - 7} y={y + 3} textAnchor="end" className="typing-trend-axis-label">{label}</text></g>;
-        })}
-        {coordinates.length > 1 && <polyline points={line} className="typing-trend-line" />}
-        {coordinates.map(({ x, y, session }) => <circle key={session.id} cx={x} cy={y} r="3.5" className="typing-trend-point"><title>{`${dateLabel(session.completedAt)} · ${session[field]} ${unit} · ${session.accuracy}% accuracy · ${session.elapsedSeconds}s`}</title></circle>)}
-      </svg>
-      <div className="typing-trend-dates"><span>{dateLabel(points[0].completedAt)}</span><span>{dateLabel(points[points.length - 1].completedAt)}</span></div>
-    </article>
-  );
-}
-
-function DailyTypingPracticeChart({ sessions }: { sessions: TypingSessionRecord[] }) {
-  const days = summarizeDailyPractice(sessions);
-  const maximum = Math.max(60, ...days.map((day) => day.seconds));
-  return (
-    <article className="typing-trend-card daily-practice-chart">
-      <div className="typing-trend-card-heading"><h3>Daily practice time</h3><span>{days.length} active days shown</span></div>
-      <div className="daily-practice-bars" role="list" aria-label="Typing practice duration by active day">
-        {days.map((day) => {
-          const date = new Date(`${day.date}T12:00:00`);
-          const minutes = Math.round(day.seconds / 60);
-          return <div className="daily-practice-bar-item" role="listitem" key={day.date} aria-label={`${date.toLocaleDateString()}: ${minutes} minutes across ${day.sessions} sessions`} title={`${date.toLocaleDateString()} · ${minutes} min · ${day.sessions} session${day.sessions === 1 ? "" : "s"}`}>
-            <div className="daily-practice-bar-track"><span className="daily-practice-bar" style={{ height: `${Math.max(4, Math.round(day.seconds / maximum * 76))}px` }} /></div>
-            <span className="daily-practice-bar-date">{date.toLocaleDateString(undefined, { month: "numeric", day: "numeric" })}</span>
-          </div>;
-        })}
-      </div>
-      <p className="daily-practice-caption">Shows up to the last 30 days with saved practice. Empty days are omitted.</p>
-    </article>
-  );
-}
-
-function Progress() {
-  const { user } = useAuth();
-  const sessions = useAppStore((s) => s.sessions);
-  const gameProgress = useAppStore((s) => s.gameProgress);
-  const clearSessions = useAppStore((s) => s.clearSessions);
-  const [typingHistory, setTypingHistory] = useState<TypingSessionRecord[]>(getTypingHistory);
-  const [range, setRange] = useState<AnalyticsRange>("30");
-
-  useEffect(() => {
-    const refreshHistory = () => setTypingHistory(getTypingHistory());
-    window.addEventListener("typing-platform-history-updated", refreshHistory);
-    window.addEventListener("typeforge-account-scope-changed", refreshHistory);
-    window.addEventListener("storage", refreshHistory);
-    return () => {
-      window.removeEventListener("typing-platform-history-updated", refreshHistory);
-      window.removeEventListener("typeforge-account-scope-changed", refreshHistory);
-      window.removeEventListener("storage", refreshHistory);
-    };
-  }, []);
-
-  const rangedHistory = useMemo(() => filterTypingSessions(typingHistory, range), [typingHistory, range]);
-  const summary = useMemo(() => summarizeTypingSessions(rangedHistory), [rangedHistory]);
-  const currentStreak = useMemo(() => calculateCurrentPracticeStreak(typingHistory), [typingHistory]);
-
-  return (
-    <>
-      <SectionHeading
-        eyebrow="YOUR DATA / 05"
-        title="Progress & Analytics"
-        description="Review your saved typing sessions and use the results to plan your next practice."
-      />
-
-      <div className="stats-grid progress-stats">
-        <StatCard
-          icon={<Zap size={19} />}
-          label="Current WPM"
-          value={`${summary.currentWpm}`}
-          unit=""
-          note={summary.sessions ? "Most recent session in this range" : "Complete a typing session"}
-        />
-
-        <StatCard
-          icon={<Trophy size={19} />}
-          label="Best WPM"
-          value={`${summary.bestWpm}`}
-          unit=""
-          note={`${summary.sessions} sessions in range`}
-        />
-
-        <StatCard
-          icon={<Target size={19} />}
-          label="Average accuracy"
-          value={`${summary.averageAccuracy}`}
-          unit="%"
-          note="Across saved typing sessions"
-        />
-
-        <StatCard
-          icon={<Clock3 size={19} />}
-          label="Practice time"
-          value={`${Math.round(summary.totalSeconds / 60)}`}
-          unit="min"
-          note="Recorded typing time in range"
-        />
-
-        <StatCard
-          icon={<Flame size={19} />}
-          label="Current streak"
-          value={`${currentStreak}`}
-          unit="days"
-          note="Consecutive days including yesterday"
-        />
-      </div>
-
-      <section className="panel typing-analytics-panel" aria-labelledby="typing-analytics-title">
-        <div className="typing-analytics-heading">
-          <div><div className="panel-title">SAVED TYPING RECORDS</div><h2 id="typing-analytics-title">Typing trends</h2><p>Explore actual session speed and accuracy across your selected date range.</p></div>
-          <div className="analytics-range" role="group" aria-label="Analytics date range">
-            {([{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "all", label: "All time" }] as const).map((item) => <button type="button" key={item.value} aria-pressed={range === item.value} className={range === item.value ? "analytics-range-active" : ""} onClick={() => setRange(item.value)}>{item.label}</button>)}
-          </div>
-        </div>
-        {!rangedHistory.length ? (
-          <div className="analytics-empty-state"><BarChart3 size={22} /><p>No saved typing sessions in this date range yet.</p></div>
-        ) : (
-          <>
-            <div className="typing-trend-grid">
-              <TypingTrendChart title="Net WPM" unit="WPM" sessions={rangedHistory} field="netWpm" />
-              <TypingTrendChart title="Accuracy" unit="%" sessions={rangedHistory} field="accuracy" />
-              <DailyTypingPracticeChart sessions={rangedHistory} />
-            </div>
-            <div className="typing-analytics-summary">
-              <div><span>English average</span><strong>{summary.english.averageWpm} WPM</strong><small>{summary.english.sessions} sessions · {summary.english.averageAccuracy}% average accuracy</small></div>
-              <div><span>Hindi average</span><strong>{summary.hindi.averageWpm} WPM</strong><small>{summary.hindi.sessions} sessions · {summary.hindi.averageAccuracy}% average accuracy</small></div>
-              <div><span>Correct characters</span><strong>{summary.correctCharacters.toLocaleString()}</strong><small>{summary.incorrectCharacters.toLocaleString()} incorrect characters recorded</small></div>
-            </div>
-          </>
-        )}
-      </section>
-
-      <div className="panel history-panel">
-        <div className="history-heading">
-          <div>
-            <div className="panel-title">RECENT SESSIONS</div>
-            <p>Your most recent saved practice tests</p>
-          </div>
-
-          {(sessions.length > 0 || typingHistory.length > 0) && (
-            <button
-              className="danger-button"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Delete local typing sessions and unsent typing-session sync items from this device? Synced account records on the server are not deleted."
-                  )
-                ) {
-                  clearSessions();
-                  clearTypingHistory();
-                  void clearPendingSyncOperationsOfKind(user?.id ?? "guest", "typing-session");
-                  setTypingHistory([]);
-                  window.dispatchEvent(new CustomEvent("typing-platform-history-updated", { detail: { saved: false } }));
-                }
-              }}
-            >
-              Clear history
-            </button>
-          )}
-        </div>
-
-        {sessions.length === 0 && typingHistory.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">
-              <BarChart3 size={26} />
-            </div>
-            <h3>Your progress starts here</h3>
-            <p>
-              Complete a typing test to see your first saved session
-              and performance metrics.
-            </p>
-            <NavLink to="/practice" className="primary-button">
-              Start first test <ArrowRight size={16} />
-            </NavLink>
-          </div>
-        ) : (
-          <div className="table-wrap">
-            <table className="history-table">
-              <thead>
-                <tr>
-                  <th>DATE</th>
-                  <th>SPEED</th>
-                  <th>ACCURACY</th>
-                  <th>DURATION</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {typingHistory.map((session) => (
-                  <tr key={session.id}>
-                    <td>{new Date(session.completedAt).toLocaleString()}</td>
-                    <td>
-                      <strong>{session.netWpm} WPM</strong>
-                    </td>
-                    <td>{session.accuracy}%</td>
-                    <td>{session.elapsedSeconds}s</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <section className="game-analytics-section" aria-labelledby="game-analytics-title">
-        <div className="admin-section-head"><div><div className="eyebrow">GAME ANALYTICS</div><h2 id="game-analytics-title">Your next levels</h2></div><NavLink to="/games" className="secondary-button">Open games <ArrowRight size={14} /></NavLink></div>
-        <div className="game-analytics-grid">{GAME_INTEGRATIONS.map(({ definition }) => {
-          const record = gameProgress[definition.id];
-          const skill = getGameSkillSnapshot(definition.id);
-          const recommendation = recommendNextGameChallenge(skill, record);
-          return <article className="panel game-analytics-card" key={definition.id}>
-            <div><span className="game-analytics-name">{definition.name}</span><strong>Level {recommendation.level} · {recommendation.tier}</strong><small>{skill.sessions ? `${skill.sessions} saved runs · ${skill.averageWpm} WPM · ${skill.averageAccuracy}% accuracy` : "Ready for a first run"}</small><small className="game-analytics-focus">{recommendation.focus}</small></div>
-            <div className="game-analytics-metrics"><span>{record?.totalXP ?? 0} XP</span><span>Best score {record?.bestScore ?? 0}</span></div>
-            <NavLink to={`/games/${definition.id}`} aria-label={`Continue ${definition.name} at recommended level ${recommendation.level}`}><ArrowRight size={15} /></NavLink>
-          </article>;
-        })}</div>
-      </section>
-
-      <p className="small-muted privacy-note">
-        Practice remains available offline. Signed-in session, lesson, and game progress syncs through an account-scoped queue when the connection returns.
-      </p>
-    </>
   );
 }
 

@@ -1,9 +1,7 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
-  ChevronLeft,
-  BookOpen,
+  Keyboard,
   Play,
   RotateCcw,
 } from "lucide-react";
@@ -13,18 +11,12 @@ import TypingKeyboardGuide from "./TypingKeyboardGuide";
 import TypingLessonRunner from "./TypingLessonRunner";
 import { useAuth } from "../../account/useAuth";
 import { enqueueAccountSyncOperation } from "../../../app/offlineSyncQueue";
-
 import {
   getLessonProgress,
   saveLessonProgress,
 } from "../history/typingLessonProgress";
 
-type LessonCategory =
-  | "basics"
-  | "english"
-  | "hindi"
-  | "speed"
-  | "exam";
+type LessonCategory = "basics" | "english" | "hindi" | "speed" | "exam";
 
 interface TypingLesson {
   id: string;
@@ -33,184 +25,174 @@ interface TypingLesson {
   category: LessonCategory;
   level: "Beginner" | "Intermediate" | "Advanced";
   duration: string;
+  language: "english" | "mangal";
   steps: string[];
 }
 
 const LESSONS: TypingLesson[] = [
   {
     id: "posture",
-    title: "Correct Typing Posture",
-    description:
-      "Learn comfortable sitting posture and proper hand placement.",
+    title: "Posture & Hand Placement",
+    description: "Place your fingers on the home row and stay relaxed.",
     category: "basics",
     level: "Beginner",
     duration: "5 min",
+    language: "english",
     steps: [
-      "Sit comfortably with your back supported.",
-      "Keep your wrists relaxed and shoulders comfortable.",
-      "Place your fingers on the home row.",
-      "Type gently without unnecessary force.",
+      "Rest left fingers on A, S, D, F and right fingers on J, K, L, ;.",
+      "Keep both thumbs hovering lightly over the Spacebar.",
+      "Feel the raised bumps on F and J without looking down.",
     ],
   },
   {
     id: "english-home-row",
     title: "English Home Row",
-    description: "Learn the foundation keys for touch typing.",
+    description: "Master A S D F and J K L ; keys with guided hands.",
     category: "english",
     level: "Beginner",
     duration: "10 min",
+    language: "english",
     steps: [
-      "Place your left fingers on A, S, D and F.",
-      "Place your right fingers on J, K, L and semicolon.",
-      "Keep your thumbs near the spacebar.",
-      "Practise returning your fingers to the home row.",
+      "Keep fingers anchored to A, S, D, F and J, K, L, ;.",
+      "Tap each highlighted key gently with its matching finger.",
+      "Focus on 95%+ accuracy before speeding up.",
     ],
   },
   {
     id: "english-top-row",
     title: "English Top Row",
-    description:
-      "Practise reaching the upper row while maintaining finger position.",
+    description: "Reach Q–T and Y–P cleanly and return to home row.",
     category: "english",
     level: "Beginner",
     duration: "10 min",
+    language: "english",
     steps: [
-      "Practise Q, W, E, R and T with your left hand.",
-      "Practise Y, U, I, O and P with your right hand.",
-      "Return your fingers to the home row after reaching.",
+      "Reach up to Q, W, E, R, T with your left hand.",
+      "Reach up to Y, U, I, O, P with your right hand.",
+      "Return every finger back to the home row immediately.",
     ],
   },
   {
     id: "english-bottom-row",
     title: "English Bottom Row",
-    description: "Build control over the lower row of the keyboard.",
+    description: "Build accuracy on Z, X, C, V, B, N, M and punctuation.",
     category: "english",
     level: "Beginner",
     duration: "10 min",
+    language: "english",
     steps: [
-      "Practise Z, X, C, V and B.",
-      "Practise N, M, comma and period.",
-      "Focus on correct fingers before increasing speed.",
+      "Curl downward gently without twisting your wrists.",
+      "Use the opposite hand's Shift when needed.",
     ],
   },
   {
     id: "english-words",
-    title: "English Word Practice",
-    description: "Build accuracy with common English words.",
+    title: "Common English Words",
+    description: "Build smooth flow across everyday words.",
     category: "english",
     level: "Beginner",
     duration: "10 min",
+    language: "english",
     steps: [
-      "Start with short, familiar words.",
-      "Look at the text instead of your keyboard.",
-      "Correct mistakes by slowing down when necessary.",
+      "Keep your eyes on the prompt line instead of the keys.",
+      "Hit Space cleanly with either thumb after each word.",
     ],
   },
   {
     id: "english-sentences",
     title: "English Sentences",
-    description: "Practise spaces, punctuation and sentence flow.",
+    description: "Combine capitals, spaces, and punctuation smoothly.",
     category: "english",
     level: "Intermediate",
     duration: "15 min",
+    language: "english",
     steps: [
-      "Read the whole sentence before typing.",
-      "Use the spacebar consistently.",
-      "Practise commas, full stops and capital letters.",
+      "Hold the opposite Shift key for capital letters.",
+      "Keep a steady rhythm across full sentences.",
     ],
   },
   {
     id: "speed-accuracy",
-    title: "Speed and Accuracy",
-    description:
-      "Develop a reliable balance between typing speed and accuracy.",
+    title: "Speed & Rhythm",
+    description: "Balance consistent pace with clean accuracy.",
     category: "speed",
     level: "Intermediate",
     duration: "15 min",
+    language: "english",
     steps: [
-      "Start at a comfortable pace.",
-      "Avoid rushing when you encounter difficult words.",
-      "Review your WPM, accuracy and errors after the exercise.",
+      "Avoid rushing past tricky words.",
+      "Maintain a calm, even cadence between keystrokes.",
     ],
   },
   {
     id: "english-paragraph",
-    title: "English Paragraph Practice",
-    description:
-      "Improve consistency during longer typing sessions.",
+    title: "English Paragraphs",
+    description: "Build stamina on longer passages.",
     category: "english",
     level: "Intermediate",
     duration: "15 min",
+    language: "english",
     steps: [
-      "Maintain a steady rhythm.",
-      "Pay attention to punctuation and capitalisation.",
-      "Review errors after finishing the paragraph.",
+      "Look a word ahead while typing the current word.",
+      "Review errors after finishing to spot weak keys.",
     ],
   },
   {
     id: "hindi-keyboard",
-    title: "Hindi Keyboard Introduction",
-    description:
-      "Understand Hindi typing and keyboard layouts.",
+    title: "Hindi Home Row Basics",
+    description: "Learn Devanagari placement with Mangal / InScript.",
     category: "hindi",
     level: "Beginner",
     duration: "10 min",
+    language: "mangal",
     steps: [
-      "Identify the Hindi keyboard layout required for your goal.",
-      "Understand how the selected layout produces Hindi characters.",
-      "Practise with the same layout used in your target exam.",
+      "Switch your system keyboard to Hindi (InScript / Mangal).",
+      "Check the key map below each character before pressing.",
     ],
   },
   {
     id: "hindi-words",
     title: "Hindi Word Practice",
-    description:
-      "Practise Hindi words using your selected layout.",
+    description: "Type familiar Hindi words and matras cleanly.",
     category: "hindi",
     level: "Beginner",
     duration: "10 min",
+    language: "mangal",
     steps: [
-      "Begin with familiar Hindi words.",
-      "Pay attention to matras and combined characters.",
-      "Focus on accurate characters before increasing speed.",
+      "Type consonant first, then matra in Mangal InScript.",
+      "Accuracy first — matras count heavily in exams.",
     ],
   },
   {
     id: "hindi-sentences",
-    title: "Hindi Sentence Practice",
-    description:
-      "Improve consistency when typing complete Hindi sentences.",
+    title: "Hindi Sentences",
+    description: "Full Hindi sentences with conjuncts and punctuation.",
     category: "hindi",
     level: "Intermediate",
     duration: "15 min",
+    language: "mangal",
     steps: [
-      "Practise complete sentences using your selected layout.",
-      "Pay attention to matras, spaces and punctuation.",
-      "Review mistakes before repeating the exercise.",
+      "Use Shift + . for Purna Viram (।) in InScript.",
+      "Keep steady rhythm on halant combinations.",
     ],
   },
   {
     id: "exam-readiness",
-    title: "Typing Exam Readiness",
-    description:
-      "Prepare for timed typing tests and evaluate your performance.",
+    title: "Exam Readiness Drill",
+    description: "Simulated timed passage to build test confidence.",
     category: "exam",
     level: "Advanced",
     duration: "20 min",
+    language: "english",
     steps: [
-      "Read the exam instructions carefully.",
-      "Practise under a fixed time limit.",
-      "Review speed, accuracy and errors after the test.",
-      "Repeat the exercise to track improvement.",
+      "Treat every word as final without overusing Backspace.",
+      "Keep shoulders relaxed for consistent accuracy.",
     ],
   },
 ];
 
-const CATEGORIES: {
-  id: "all" | LessonCategory;
-  label: string;
-}[] = [
-  { id: "all", label: "All Lessons" },
+const CATEGORIES: { id: "all" | LessonCategory; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "basics", label: "Basics" },
   { id: "english", label: "English" },
   { id: "hindi", label: "Hindi" },
@@ -226,23 +208,11 @@ function readCompletedLessons(ownerId?: string): string[] {
   }
 }
 
-function persistCompletedLessons(ids: string[], ownerId?: string): void {
-  saveLessonProgress(ids, ownerId);
-}
-
 export function TypingLessonLibrary() {
   const { user } = useAuth();
-  const [activeCategory, setActiveCategory] = useState<
-    "all" | LessonCategory
-  >("all");
-
-  const [activeLessonId, setActiveLessonId] =
-    useState<string | null>(null);
-
-  const [showKeyboardGuide, setShowKeyboardGuide] =
-    useState(false);
-  const [showBeginnerGuide, setShowBeginnerGuide] = useState(true);
-
+  const [activeCategory, setActiveCategory] = useState<"all" | LessonCategory>("all");
+  const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
+  const [showKeyMap, setShowKeyMap] = useState(false);
   const [completedLessons, setCompletedLessons] = useState<string[]>(() => readCompletedLessons(user?.id));
 
   useEffect(() => {
@@ -253,316 +223,135 @@ export function TypingLessonLibrary() {
   }, [user?.id]);
 
   const filteredLessons = useMemo(() => {
-    if (activeCategory === "all") {
-      return LESSONS;
-    }
-
-    return LESSONS.filter(
-      (lesson) => lesson.category === activeCategory,
-    );
+    if (activeCategory === "all") return LESSONS;
+    return LESSONS.filter((lesson) => lesson.category === activeCategory);
   }, [activeCategory]);
 
-  const activeLesson = LESSONS.find(
-    (lesson) => lesson.id === activeLessonId,
-  );
-
-  const completionPercentage = Math.round(
-    (completedLessons.length / LESSONS.length) * 100,
-  );
+  const activeLesson = LESSONS.find((lesson) => lesson.id === activeLessonId);
+  const completionPct = Math.round((completedLessons.length / LESSONS.length) * 100);
 
   function markLessonCompleted(lessonId: string) {
     if (completedLessons.includes(lessonId)) return;
     const updated = [...completedLessons, lessonId];
     setCompletedLessons(updated);
-    persistCompletedLessons(updated, user?.id);
+    saveLessonProgress(updated, user?.id);
     window.dispatchEvent(new Event("typeforge-lessons-updated"));
     if (user?.id) {
-      void enqueueAccountSyncOperation(user.id, "lesson-completion", { lessonId, completedAt: new Date().toISOString() }, crypto.randomUUID());
+      void enqueueAccountSyncOperation(
+        user.id,
+        "lesson-completion",
+        { lessonId, completedAt: new Date().toISOString() },
+        crypto.randomUUID(),
+      );
     }
   }
 
   function resetLessonProgress() {
     setCompletedLessons([]);
-    persistCompletedLessons([], user?.id);
+    saveLessonProgress([], user?.id);
     window.dispatchEvent(new Event("typeforge-lessons-updated"));
   }
 
-  function openLesson(lessonId: string) {
-    setActiveLessonId(lessonId);
-    setShowKeyboardGuide(false);
-  }
-
-  function returnToLibrary() {
-    setActiveLessonId(null);
-    setShowKeyboardGuide(false);
+  // Focused TypingClub-style player view (no nested boxes!)
+  if (activeLesson) {
+    return (
+      <section className="ll-page">
+        <TypingLessonRunner
+          key={activeLesson.id}
+          lessonId={activeLesson.id}
+          title={activeLesson.title}
+          language={activeLesson.language}
+          steps={activeLesson.steps}
+          completed={completedLessons.includes(activeLesson.id)}
+          onExit={() => setActiveLessonId(null)}
+          onComplete={() => markLessonCompleted(activeLesson.id)}
+          onMarkComplete={() => markLessonCompleted(activeLesson.id)}
+        />
+      </section>
+    );
   }
 
   return (
-    <section className="lesson-library">
-      <header className="lesson-library__header">
+    <section className="ll-page">
+      <header className="ll-header">
         <div>
-          <p className="lesson-library__eyebrow">
-            LEARN AT YOUR OWN PACE
-          </p>
-
-          <h2>Typing Lesson Library</h2>
-
-          <p>
-            Learn the fundamentals, practise English and Hindi,
-            and build confidence for typing exams.
+          <h1>Learning Centre</h1>
+          <p className="ll-sub">
+            {completedLessons.length} of {LESSONS.length} lessons completed · {completionPct}%
           </p>
         </div>
 
-        <div className="lesson-library__progress">
-          <strong>
-            {completedLessons.length}/{LESSONS.length}
-          </strong>
-
-          <span>Lessons completed</span>
-
-          <div
-            className="lesson-library__progress-track"
-            role="progressbar"
-            aria-label="Lesson completion"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={completionPercentage}
+        <div className="ll-header-actions">
+          <button
+            type="button"
+            className={`ll-keymap-toggle ${showKeyMap ? "is-active" : ""}`}
+            aria-expanded={showKeyMap}
+            onClick={() => setShowKeyMap((v) => !v)}
           >
-            <div
-              className="lesson-library__progress-fill"
-              style={{
-                width: `${completionPercentage}%`,
-              }}
-            />
-          </div>
-
-          <small>{completionPercentage}% complete</small>
+            <Keyboard size={16} />
+            <span>{showKeyMap ? "Hide key guide" : "Keyboard & Hindi guide"}</span>
+          </button>
+          {completedLessons.length > 0 && (
+            <button type="button" className="ll-reset-btn" onClick={resetLessonProgress}>
+              <RotateCcw size={14} />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
       </header>
 
-      {!activeLesson && (
-        <section className="lesson-library__starter" aria-labelledby="lesson-starter-title">
-          <div className="lesson-library__starter-heading">
-            <div>
-              <span className="lesson-library__eyebrow">START HERE</span>
-              <h3 id="lesson-starter-title">New to typing? Learn where every finger goes.</h3>
-              <p>Begin with the home row. The highlighted key shows the next letter and the finger to use.</p>
-            </div>
-            <button
-              type="button"
-              aria-expanded={showBeginnerGuide}
-              onClick={() => setShowBeginnerGuide((visible) => !visible)}
-            >
-              {showBeginnerGuide ? "Hide guide" : "Show finger guide"}
-            </button>
-          </div>
-          {showBeginnerGuide && <TypingKeyboardGuide />}
+      <div className="ll-progress-bar" role="progressbar" aria-label="Course progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completionPct}>
+        <div style={{ width: `${completionPct}%` }} />
+      </div>
+
+      {showKeyMap && (
+        <section className="ll-guide-section">
+          <TypingKeyboardGuide />
         </section>
       )}
 
-      {activeLesson ? (
-        <div className="lesson-library__active">
+      <nav className="ll-tabs" aria-label="Filter lessons">
+        {CATEGORIES.map((category) => (
           <button
             type="button"
-            className="lesson-library__back"
-            onClick={returnToLibrary}
+            key={category.id}
+            className={activeCategory === category.id ? "is-active" : ""}
+            aria-pressed={activeCategory === category.id}
+            onClick={() => setActiveCategory(category.id)}
           >
-            <ChevronLeft size={18} />
-            Back to all lessons
+            {category.label}
           </button>
+        ))}
+      </nav>
 
-          <article className="lesson-detail">
-            <div className="lesson-detail__top">
-              <div>
-                <span className="lesson-detail__level">
-                  {activeLesson.level}
-                </span>
-
-                <h3>{activeLesson.title}</h3>
-
-                <p>{activeLesson.description}</p>
-              </div>
-
-              <span className="lesson-detail__duration">
-                {activeLesson.duration}
-              </span>
-            </div>
-
-            <h4>What you will practise</h4>
-
-            <ol className="lesson-detail__steps">
-              {activeLesson.steps.map((step, index) => (
-                <li key={`${activeLesson.id}-step-${index}`}>
-                  {step}
-                </li>
-              ))}
-            </ol>
-
-            {activeLesson.category === "basics" && (
-              <div className="lesson-detail__guide">
-                <button
-                  type="button"
-                  aria-expanded={showKeyboardGuide}
-                  onClick={() =>
-                    setShowKeyboardGuide((visible) => !visible)
-                  }
-                >
-                  <BookOpen size={18} />
-
-                  {showKeyboardGuide
-                    ? "Hide keyboard guide"
-                    : "Open keyboard guide"}
-                </button>
-
-                {showKeyboardGuide && <TypingKeyboardGuide />}
-              </div>
-            )}
-
-            {completedLessons.includes(activeLesson.id) && (
-              <p className="lesson-detail__completed">
-                <CheckCircle2 size={18} />
-                This lesson is completed.
-              </p>
-            )}
-          </article>
-
-          <div className="lesson-library__exercise">
-            <h3>Practice exercise</h3>
-
-            <p>
-              Type the displayed text and review your performance
-              when the exercise finishes.
-            </p>
-
-            <TypingLessonRunner
-              key={activeLesson.id}
-              lessonId={activeLesson.id}
-              title={activeLesson.title}
-              onExit={returnToLibrary}
-              onComplete={() =>
-                markLessonCompleted(activeLesson.id)
-              }
-            />
-          </div>
-
-          {!completedLessons.includes(activeLesson.id) && (
-            <button
-              type="button"
-              className="lesson-library__complete"
-              onClick={() =>
-                markLessonCompleted(activeLesson.id)
-              }
+      <div className="ll-grid">
+        {filteredLessons.map((lesson, index) => {
+          const completed = completedLessons.includes(lesson.id);
+          return (
+            <article
+              key={lesson.id}
+              className={`ll-card ${completed ? "is-done" : ""}`}
             >
-              <CheckCircle2 size={18} />
-              Mark lesson as completed
-            </button>
-          )}
-        </div>
-      ) : (
-        <>
-          <nav
-            className="lesson-library__filters"
-            aria-label="Filter lessons by category"
-          >
-            {CATEGORIES.map((category) => (
+              <div className="ll-card-meta">
+                <span>{String(index + 1).padStart(2, "0")} · {lesson.level} · {lesson.duration}</span>
+                {completed && <CheckCircle2 size={17} className="ll-done-icon" aria-label="Completed" />}
+              </div>
+
+              <h3>{lesson.title}</h3>
+              <p>{lesson.description}</p>
+
               <button
                 type="button"
-                key={category.id}
-                className={
-                  activeCategory === category.id
-                    ? "is-active"
-                    : ""
-                }
-                aria-pressed={activeCategory === category.id}
-                onClick={() =>
-                  setActiveCategory(category.id)
-                }
+                className="ll-start-btn"
+                onClick={() => setActiveLessonId(lesson.id)}
               >
-                {category.label}
+                <Play size={14} />
+                <span>{completed ? "Practice again" : "Start lesson"}</span>
               </button>
-            ))}
-          </nav>
-
-          <div className="lesson-library__grid">
-            {filteredLessons.map((lesson, index) => {
-              const completed = completedLessons.includes(
-                lesson.id,
-              );
-
-              return (
-                <article
-                  className={`lesson-card ${
-                    completed ? "is-completed" : ""
-                  }`}
-                  key={lesson.id}
-                >
-                  <div className="lesson-card__top">
-                    <span className="lesson-card__number">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-
-                    {completed && (
-                      <span
-                        className="lesson-card__check"
-                        aria-label="Completed"
-                      >
-                        <CheckCircle2 size={20} />
-                      </span>
-                    )}
-                  </div>
-
-                  <span className="lesson-card__level">
-                    {lesson.level}
-                  </span>
-
-                  <h3>{lesson.title}</h3>
-
-                  <p>{lesson.description}</p>
-
-                  <div className="lesson-card__footer">
-                    <span>{lesson.duration}</span>
-
-                    <button
-                      type="button"
-                      onClick={() => openLesson(lesson.id)}
-                    >
-                      <Play size={16} />
-
-                      {completed
-                        ? "Practise again"
-                        : "Start lesson"}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          {filteredLessons.length === 0 && (
-            <p className="lesson-library__empty">
-              No lessons found in this category.
-            </p>
-          )}
-
-          <div className="lesson-library__bottom">
-            <p>
-              Completed {completedLessons.length} of{" "}
-              {LESSONS.length} lessons. Keep practising to
-              improve your consistency.
-            </p>
-
-            <button
-              type="button"
-              className="lesson-library__reset"
-              onClick={resetLessonProgress}
-              disabled={completedLessons.length === 0}
-            >
-              <RotateCcw size={16} />
-              Reset lesson progress
-            </button>
-          </div>
-        </>
-      )}
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }

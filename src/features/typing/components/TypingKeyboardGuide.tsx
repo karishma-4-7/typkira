@@ -1,86 +1,25 @@
-
-import { useState } from "react";
-import "./TypingKeyboardGuide.css";
-
-type Finger =
-  | "left-pinky"
-  | "left-ring"
-  | "left-middle"
-  | "left-index"
-  | "right-index"
-  | "right-middle"
-  | "right-ring"
-  | "right-pinky"
-  | "thumb";
-
-interface KeyboardKey {
-  key: string;
-  finger: Finger;
-  home: boolean;
-}
-
-const KEY_ROWS: KeyboardKey[][] = [
-  [
-    { key: "Q", finger: "left-pinky", home: false },
-    { key: "W", finger: "left-ring", home: false },
-    { key: "E", finger: "left-middle", home: false },
-    { key: "R", finger: "left-index", home: false },
-    { key: "T", finger: "left-index", home: false },
-    { key: "Y", finger: "right-index", home: false },
-    { key: "U", finger: "right-index", home: false },
-    { key: "I", finger: "right-middle", home: false },
-    { key: "O", finger: "right-ring", home: false },
-    { key: "P", finger: "right-pinky", home: false },
-  ],
-  [
-    { key: "A", finger: "left-pinky", home: true },
-    { key: "S", finger: "left-ring", home: true },
-    { key: "D", finger: "left-middle", home: true },
-    { key: "F", finger: "left-index", home: true },
-    { key: "G", finger: "left-index", home: true },
-    { key: "H", finger: "right-index", home: true },
-    { key: "J", finger: "right-index", home: true },
-    { key: "K", finger: "right-middle", home: true },
-    { key: "L", finger: "right-ring", home: true },
-    { key: ";", finger: "right-pinky", home: true },
-  ],
-  [
-    { key: "Z", finger: "left-pinky", home: false },
-    { key: "X", finger: "left-ring", home: false },
-    { key: "C", finger: "left-middle", home: false },
-    { key: "V", finger: "left-index", home: false },
-    { key: "B", finger: "left-index", home: false },
-    { key: "N", finger: "right-index", home: false },
-    { key: "M", finger: "right-index", home: false },
-    { key: ",", finger: "right-middle", home: false },
-    { key: ".", finger: "right-ring", home: false },
-    { key: "/", finger: "right-pinky", home: false },
-  ],
-];
-
-
-
-const FINGER_LABELS: Record<Finger, string> = {
-  "left-pinky": "Left little finger",
-  "left-ring": "Left ring finger",
-  "left-middle": "Left middle finger",
-  "left-index": "Left index finger",
-  "right-index": "Right index finger",
-  "right-middle": "Right middle finger",
-  "right-ring": "Right ring finger",
-  "right-pinky": "Right little finger",
-  thumb: "Thumbs",
-};
+import { useMemo, useState } from "react";
+import KeyboardHands from "./KeyboardHands";
+import {
+  ALL_FULL_KEYS,
+  FINGER_META,
+  SPECIAL_CODES,
+  type FullKeyDef,
+  type KeyboardLayoutMode,
+} from "./keyboardLayouts";
+import "./TypingkeyboardGuide.css";
 
 export default function TypingKeyboardGuide() {
-  const [showAllKeys, setShowAllKeys] = useState(true);
+  const [layout, setLayout] = useState<KeyboardLayoutMode>("english");
+  const [shifted, setShifted] = useState(false);
+  const [showHands, setShowHands] = useState(true);
+  const [inspectedKey, setInspectedKey] = useState<FullKeyDef | null>(null);
   const [drillInput, setDrillInput] = useState("");
   const [drillMessage, setDrillMessage] = useState("");
+  const [guideSearch, setGuideSearch] = useState("");
+
   const homeRowDrill = "asdf jkl;";
   const nextCharacter = homeRowDrill[drillInput.length] ?? "";
-  const nextKey = KEY_ROWS.flat().find(
-    (item) => item.key.toLowerCase() === nextCharacter.toLowerCase(),
-  );
 
   function handleDrillChange(value: string) {
     const normalized = value.toLowerCase();
@@ -95,190 +34,143 @@ export default function TypingKeyboardGuide() {
     const entered = normalized.at(-1);
     if (entered === expected) {
       setDrillInput(normalized);
-      setDrillMessage(normalized.length === homeRowDrill.length ? "Great work — you completed the home-row drill." : "Correct. Keep going at a comfortable pace.");
+      setDrillMessage(normalized.length === homeRowDrill.length ? "Nice work! Home row complete." : "Good rhythm.");
     } else {
-      setDrillMessage(`Use ${nextKey ? FINGER_LABELS[nextKey.finger] : "the correct finger"} for “${nextCharacter}”, then try again.`);
+      setDrillMessage(`Press "${expected === " " ? "Space" : expected?.toUpperCase()}" next.`);
     }
   }
 
+  const referenceRows = useMemo(() => {
+    const q = guideSearch.trim().toLowerCase();
+    return ALL_FULL_KEYS.filter((item) => {
+      const pair = layout === "mangal" ? item.mangal : item.krutidev;
+      if (!pair) return false;
+      if (!q) return true;
+      return `${item.label} ${pair.join(" ")}`.toLowerCase().includes(q);
+    });
+  }, [guideSearch, layout]);
+
   return (
-    <section
-      className="keyboard-guide"
-      aria-labelledby="keyboard-guide-title"
-    >
-      <header className="keyboard-guide__header">
-        <p className="keyboard-guide__eyebrow">BEGINNER LESSON</p>
-
-        <h2
-          id="keyboard-guide-title"
-          className="keyboard-guide__title"
-        >
-          Keyboard & Finger Placement
-        </h2>
-
-        <p className="keyboard-guide__description">
-          Learn the home row first. Keep your fingers relaxed and
-          return them to their starting positions after typing.
-        </p>
-      </header>
-
-      <div className="keyboard-guide__toolbar">
-        <div>
-          <span className="keyboard-guide__section-label">
-            KEYBOARD LAYOUT
-          </span>
-          <strong className="keyboard-guide__layout-name">
+    <section className="kg-root" aria-label="Interactive keyboard guide">
+      <div className="kg-toolbar">
+        <div className="kg-seg" role="tablist" aria-label="Keyboard layout">
+          <button type="button" role="tab" aria-selected={layout === "english"} className={layout === "english" ? "is-active" : ""} onClick={() => setLayout("english")}>
             English QWERTY
-          </strong>
+          </button>
+          <button type="button" role="tab" aria-selected={layout === "mangal"} className={layout === "mangal" ? "is-active" : ""} onClick={() => setLayout("mangal")}>
+            Mangal (InScript)
+          </button>
+          <button type="button" role="tab" aria-selected={layout === "krutidev"} className={layout === "krutidev" ? "is-active" : ""} onClick={() => setLayout("krutidev")}>
+            Kruti Dev 010
+          </button>
         </div>
 
-        <button
-          type="button"
-          className="keyboard-guide__toggle"
-          onClick={() => setShowAllKeys((value) => !value)}
-          aria-pressed={showAllKeys}
-        >
-          {showAllKeys ? "Home row only" : "Show all rows"}
-        </button>
+        <div className="kg-actions">
+          <button
+            type="button"
+            className={`kg-btn ${shifted ? "is-active" : ""}`}
+            onClick={() => setShifted((v) => !v)}
+            aria-pressed={shifted}
+          >
+            {shifted ? "Shift: On" : "Shift: Off"}
+          </button>
+          <button
+            type="button"
+            className={`kg-btn ${showHands ? "is-active" : ""}`}
+            onClick={() => setShowHands((v) => !v)}
+            aria-pressed={showHands}
+          >
+            {showHands ? "Hands: On" : "Hands: Off"}
+          </button>
+        </div>
       </div>
 
-      <div className="keyboard-guide__keyboard-scroll">
-        <div
-          className="keyboard-guide__keyboard"
-          aria-label="QWERTY keyboard finger guide"
-        >
-          {KEY_ROWS.filter(
-            (_, index) => showAllKeys || index === 1
-          ).map((row) => (
-            <div
-              className={`keyboard-guide__row ${
-                row.some((key) => key.home)
-                  ? "keyboard-guide__row--home"
-                  : ""
-              }`}
-              key={row[0].key}
-            >
-              {row.map((item) => (
-                <div
-                  key={item.key}
-                  title={FINGER_LABELS[item.finger]}
-                  aria-label={`${item.key}, ${FINGER_LABELS[item.finger]}${
-                    item.home ? ", home row" : ""
-                  }`}
-                  className={`keyboard-guide__key keyboard-guide__key--${item.finger} ${
-                    item.home ? "keyboard-guide__key--home" : ""
-                  } ${item.key.toLowerCase() === nextCharacter.toLowerCase() && nextCharacter ? "keyboard-guide__key--active" : ""}${
-                    !nextCharacter && drillInput.length === homeRowDrill.length && item.key.toLowerCase() === "a" ? " keyboard-guide__key--complete" : ""
-                  }`}
-                >
-                  {item.key}
+      <KeyboardHands
+        layout={layout}
+        shifted={shifted}
+        showHands={showHands}
+        targetChar={layout === "english" && !inspectedKey ? nextCharacter : undefined}
+        activeKeyOverride={inspectedKey}
+        onSelectKey={setInspectedKey}
+      />
+
+      {layout === "english" ? (
+        <div className="kg-drill">
+          <div className="kg-drill-meta">
+            <span>Quick warm-up: <code>{homeRowDrill}</code></span>
+            <small>{drillMessage || `${drillInput.length}/${homeRowDrill.length}`}</small>
+          </div>
+          <div className="kg-drill-controls">
+            <input
+              id="home-row-drill"
+              type="text"
+              value={drillInput}
+              maxLength={homeRowDrill.length}
+              autoCapitalize="off"
+              autoComplete="off"
+              spellCheck={false}
+              onPaste={(event) => event.preventDefault()}
+              onChange={(event) => handleDrillChange(event.target.value)}
+              placeholder="Type: asdf jkl;"
+            />
+            {drillInput.length > 0 && (
+              <button type="button" className="kg-btn" onClick={() => { setDrillInput(""); setDrillMessage(""); }}>
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="kg-hindi-ref">
+          <div className="kg-hindi-head">
+            <h3>{layout === "mangal" ? "Mangal (InScript)" : "Kruti Dev 010"} Key Map</h3>
+            <input
+              type="search"
+              value={guideSearch}
+              onChange={(e) => setGuideSearch(e.target.value)}
+              placeholder="Search key or letter (e.g., क, D, ा)…"
+            />
+          </div>
+
+          <div className="kg-table-wrap">
+            <table className="kg-table">
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>Normal</th>
+                  <th>Shift</th>
+                  <th>Finger</th>
+                </tr>
+              </thead>
+              <tbody>
+                {referenceRows.map((item) => {
+                  const pair = layout === "mangal" ? item.mangal! : item.krutidev!;
+                  return (
+                    <tr key={item.code}>
+                      <td><code>{item.label}</code></td>
+                      <td className="kg-glyph">{pair[0]}</td>
+                      <td className="kg-glyph">{pair[1]}</td>
+                      <td>{FINGER_META[item.finger].label}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="kg-codes">
+            <h4>Key Combinations & Alt Codes</h4>
+            <div className="kg-codes-grid">
+              {SPECIAL_CODES.filter((c) => c.layout === layout).map((item) => (
+                <div key={item.code} className="kg-code-row">
+                  <code>{item.code}</code>
+                  <span>{item.name}</span>
                 </div>
               ))}
             </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="keyboard-guide__home-card">
-        <div className="keyboard-guide__home-icon" aria-hidden="true">
-          <span>A</span>
-          <span>S</span>
-          <span>D</span>
-          <span>F</span>
-        </div>
-
-        <div>
-          <h3>Start with the home row</h3>
-          <p>
-            Left fingers: A, S, D and F. Right fingers: J, K, L
-            and semicolon (;). Use either thumb for the spacebar.
-          </p>
-        </div>
-      </div>
-
-      <div className="keyboard-guide__legend-section">
-        <div className="keyboard-guide__legend-heading">
-          <div>
-            <span className="keyboard-guide__section-label">
-              YOUR FINGER MAP
-            </span>
-            <h3>Finger colour guide</h3>
           </div>
-          <span className="keyboard-guide__legend-count">
-            8 fingers
-          </span>
         </div>
-
-        <div className="keyboard-guide__legend">
-          {(Object.keys(FINGER_LABELS) as Finger[])
-            .filter((finger) => finger !== "thumb")
-            .map((finger) => (
-              <div
-                key={finger}
-                className="keyboard-guide__legend-item"
-              >
-                <span
-                  className={`keyboard-guide__legend-dot keyboard-guide__legend-dot--${finger}`}
-                  aria-hidden="true"
-                />
-                <span>{FINGER_LABELS[finger]}</span>
-              </div>
-            ))}
-        </div>
-      </div>
-
-      <div className="keyboard-guide__drill">
-        <div className="keyboard-guide__drill-copy">
-          <span className="keyboard-guide__section-label">TRY THE HOME ROW</span>
-          <h3>Type <code>{homeRowDrill}</code></h3>
-          <p>Use the highlighted key. Watch the finger label change as you move through the letters.</p>
-          {nextCharacter ? (
-            <strong className="keyboard-guide__next-finger">
-              Next: {nextCharacter === " " ? "Spacebar · either thumb" : `${nextCharacter.toUpperCase()} · ${FINGER_LABELS[nextKey?.finger ?? "thumb"]}`}
-            </strong>
-          ) : (
-            <strong className="keyboard-guide__next-finger keyboard-guide__next-finger--done">Home row complete</strong>
-          )}
-        </div>
-        <div className="keyboard-guide__drill-input-wrap">
-          <label htmlFor="home-row-drill">Your practice</label>
-          <input
-            id="home-row-drill"
-            type="text"
-            value={drillInput}
-            maxLength={homeRowDrill.length}
-            autoCapitalize="off"
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby="home-row-drill-help"
-            onPaste={(event) => event.preventDefault()}
-            onChange={(event) => handleDrillChange(event.target.value)}
-            placeholder="Type the highlighted keys"
-          />
-          <p id="home-row-drill-help" role="status" aria-live="polite">
-            {drillMessage || `${drillInput.length} of ${homeRowDrill.length} keys correct`}
-          </p>
-          {drillInput.length > 0 && (
-            <button type="button" onClick={() => { setDrillInput(""); setDrillMessage(""); }}>
-              Try again
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="keyboard-guide__note">
-        <span
-          className="keyboard-guide__note-icon"
-          aria-hidden="true"
-        >
-          i
-        </span>
-        <p>
-          This guide covers standard English QWERTY touch typing.
-          Hindi InScript, Remington and other exam-specific layouts
-          need their own verified key maps.
-        </p>
-      </div>
+      )}
     </section>
   );
 }

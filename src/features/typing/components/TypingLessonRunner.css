@@ -1,255 +1,104 @@
-
-/* ==========================================
-   TYPING LESSON RUNNER
-   Responsive • Accessible • Light/Dark Theme
-   ========================================== */
-
-.typing-lesson-runner {
-  --runner-accent: #6255d9;
-  --runner-accent-hover: #5143c4;
-  --runner-border: var(--border, #e2e6ef);
-  --runner-surface: var(--surface, #ffffff);
-  --runner-primary: var(--text-primary, #20243a);
-  --runner-secondary: var(--text-secondary, #737b91);
-
+.lr-shell {
+  display: grid;
+  gap: 14px;
   width: 100%;
   min-width: 0;
-  color: var(--runner-primary);
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
 }
 
-.typing-lesson-runner *,
-.typing-lesson-runner *::before,
-.typing-lesson-runner *::after {
-  box-sizing: border-box;
-}
-
-/* Header */
-
-.lesson-runner-header {
+.lr-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 18px;
-  margin-bottom: 22px;
+  gap: 12px;
 }
 
-.lesson-runner-heading {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
-.lesson-runner-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  margin-bottom: 9px;
-  padding: 6px 10px;
-  border: 1px solid #e4dfff;
-  border-radius: 999px;
-  background: #f5f3ff;
-  color: var(--runner-accent-hover);
-  font-size: 10px;
-  font-weight: 850;
-  letter-spacing: 0.12em;
-  line-height: 1.4;
-}
-
-.lesson-runner-header h2 {
-  margin: 0 0 9px;
-  color: var(--runner-primary);
-  font-size: clamp(21px, 3vw, 28px);
-  font-weight: 850;
-  line-height: 1.3;
-  letter-spacing: -0.035em;
-  overflow-wrap: anywhere;
-}
-
-.lesson-runner-header p {
-  max-width: 680px;
-  margin: 0;
-  color: var(--runner-secondary);
-  font-size: 13px;
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-}
-
-/* Back button */
-
-.lesson-runner-exit {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  min-height: 42px;
-  padding: 10px 15px;
-  border: 1px solid var(--runner-border);
-  border-radius: 11px;
-  background: var(--runner-surface);
-  color: var(--runner-primary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 750;
-  line-height: 1.4;
-  cursor: pointer;
-  transition:
-    background 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    transform 160ms ease;
-}
-
-.lesson-runner-exit:hover {
-  border-color: #c9c1ff;
-  background: #f5f3ff;
-  color: var(--runner-accent-hover);
-}
-
-.lesson-runner-exit:active {
-  transform: translateY(1px);
-}
-
-.lesson-runner-exit:focus-visible {
-  outline: 3px solid #c9c1ff;
-  outline-offset: 3px;
-}
-
-/* Exercise area */
-
-.lesson-runner-exercise {
-  width: 100%;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* Saved-result status */
-
-.lesson-runner-status {
+.lr-top-left {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 14px 16px;
-  border: 1px solid var(--runner-border);
-  border-radius: 12px;
-  font-size: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lr-top-left h1 {
+  margin: 0;
+  color: var(--ink);
+  font: 800 clamp(20px, 2.6vw, 26px)/1.2 Manrope, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.lr-done-badge {
+  color: #16a34a;
+  flex: 0 0 auto;
+}
+
+html[data-theme="dark"] .lr-done-badge {
+  color: #6ee7a8;
+}
+
+.lr-back,
+.lr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-  animation: lesson-status-enter 200ms ease-out;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
 }
 
-.lesson-runner-status.success {
-  border-color: #bce8d0;
-  background: #effbf4;
-  color: #176b48;
+.lr-back:hover,
+.lr-btn:hover {
+  border-color: var(--purple);
+  color: var(--purple);
 }
 
-.lesson-runner-status.warning {
-  border-color: #f1d79b;
-  background: #fffaeb;
-  color: #865a13;
+.lr-btn.is-active {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #ffffff;
 }
 
-/* Use the application's theme setting so this component never disagrees with the shell. */
-html[data-theme="dark"] .typing-lesson-runner .lesson-runner-eyebrow {
-  border-color: #40376f;
-  background: #272144;
-  color: #c4baff;
-}
-html[data-theme="dark"] .typing-lesson-runner .lesson-runner-exit {
-  border-color: var(--runner-border);
-  background: var(--runner-surface);
-  color: var(--runner-primary);
-}
-html[data-theme="dark"] .typing-lesson-runner .lesson-runner-exit:hover {
-  border-color: #7165d9;
-  background: #272144;
-  color: #d2cbff;
-}
-html[data-theme="dark"] .typing-lesson-runner .lesson-runner-status.success {
-  border-color: #285a43;
-  background: #142c22;
-  color: #a7e8c4;
-}
-html[data-theme="dark"] .typing-lesson-runner .lesson-runner-status.warning {
-  border-color: #6d5424;
-  background: #302713;
-  color: #f5d995;
+.lr-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-/* Entry animation */
-
-@keyframes lesson-status-enter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.lr-instruction {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
-/* Tablet */
-
-@media (max-width: 760px) {
-  .lesson-runner-header {
-    gap: 14px;
-    margin-bottom: 18px;
-  }
-
-  .lesson-runner-heading {
-    flex-basis: 220px;
-  }
+.lr-tips {
+  margin: 0;
+  padding: 12px 16px 12px 32px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.65;
+  display: grid;
+  gap: 4px;
 }
 
-/* Mobile */
-
-@media (max-width: 560px) {
-  .lesson-runner-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 13px;
-    margin-bottom: 17px;
-  }
-
-  .lesson-runner-heading {
-    flex-basis: auto;
-  }
-
-  .lesson-runner-header h2 {
-    font-size: 22px;
-  }
-
-  .lesson-runner-header p {
-    font-size: 12px;
-  }
-
-  .lesson-runner-exit {
-    width: 100%;
-    min-height: 44px;
-  }
-
-  .lesson-runner-status {
-    margin-top: 14px;
-    padding: 11px 12px;
-    font-size: 11px;
-  }
+.lr-saved {
+  margin: 0;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-/* Reduced motion accessibility */
-
-@media (prefers-reduced-motion: reduce) {
-  .typing-lesson-runner *,
-  .typing-lesson-runner *::before,
-  .typing-lesson-runner *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-
-  .lesson-runner-exit:active {
-    transform: none;
-  }
+html[data-theme="dark"] .lr-saved {
+  color: #6ee7a8;
 }

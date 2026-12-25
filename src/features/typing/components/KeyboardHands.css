@@ -1,0 +1,237 @@
+.kh-wrap {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.kh-board-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.kh-board {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 660px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 10px 10px 54px;
+  border-radius: 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+}
+
+.kh-board--single {
+  padding-bottom: 10px;
+}
+
+.kh-row {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  height: 48px;
+}
+
+.kh-key {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-bottom-width: 3px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 110ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.kh-key:hover {
+  border-color: var(--kh-accent);
+}
+
+.kh-key--mod {
+  font-size: 11px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 65%, var(--surface-alt));
+}
+
+.kh-key--space {
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.kh-key--home {
+  border-color: color-mix(in srgb, var(--kh-accent) 52%, var(--line));
+  background: color-mix(in srgb, var(--kh-accent) 9%, var(--surface));
+}
+
+.kh-key.is-target {
+  z-index: 3;
+  transform: translateY(1px);
+  border-color: var(--kh-accent);
+  border-bottom-width: 2px;
+  background: var(--kh-accent);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kh-accent) 28%, transparent);
+}
+
+.kh-key.is-target .kh-key-sub {
+  color: rgb(255 255 255 / 82%);
+}
+
+.kh-key.is-target .kh-bump {
+  background: rgb(255 255 255 / 85%);
+}
+
+.kh-key-main {
+  font-family: "DM Sans", "Noto Sans Devanagari", "Mangal", sans-serif;
+}
+
+.kh-key-sub {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1;
+}
+
+.kh-bump {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 12px;
+  height: 2.5px;
+  border-radius: 99px;
+  transform: translateX(-50%);
+  background: var(--kh-accent);
+  opacity: 0.72;
+}
+
+/* Anatomically aligned translucent hands floating over keyboard */
+.kh-hands-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+  overflow: visible;
+}
+
+.kh-palm {
+  fill: rgb(148 163 184 / 20%);
+  stroke: rgb(71 85 105 / 42%);
+  stroke-width: 1.6;
+}
+
+.kh-finger path {
+  fill: rgb(148 163 184 / 22%);
+  stroke: rgb(71 85 105 / 46%);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transition: fill 150ms ease, stroke 150ms ease, transform 150ms ease;
+}
+
+.kh-finger .kh-nail {
+  fill: rgb(255 255 255 / 42%);
+  stroke: rgb(71 85 105 / 26%);
+  stroke-width: 1;
+}
+
+.kh-crease {
+  fill: none;
+  stroke: rgb(71 85 105 / 25%);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.kh-finger.is-active path {
+  fill: currentColor;
+  fill-opacity: 0.56;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  filter: url(#kh-glow);
+  animation: kh-tap 0.85s ease-in-out infinite;
+}
+
+.kh-finger.is-active .kh-nail {
+  fill: rgb(255 255 255 / 68%);
+  stroke: currentColor;
+  stroke-opacity: 0.45;
+}
+
+html[data-theme="dark"] .kh-palm {
+  fill: rgb(148 163 184 / 15%);
+  stroke: rgb(203 213 225 / 35%);
+}
+
+html[data-theme="dark"] .kh-finger path {
+  fill: rgb(148 163 184 / 18%);
+  stroke: rgb(203 213 225 / 38%);
+}
+
+html[data-theme="dark"] .kh-finger .kh-nail {
+  fill: rgb(255 255 255 / 20%);
+  stroke: rgb(226 232 240 / 22%);
+}
+
+html[data-theme="dark"] .kh-crease {
+  stroke: rgb(203 213 225 / 20%);
+}
+
+html[data-theme="dark"] .kh-finger.is-active path {
+  fill-opacity: 0.62;
+}
+
+@keyframes kh-tap {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+.kh-caption {
+  display: flex;
+  justify-content: center;
+  min-height: 22px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.kh-caption > span {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.kh-caption strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.kh-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kh-finger.is-active path { animation: none; }
+}

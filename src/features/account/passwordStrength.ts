@@ -5,9 +5,9 @@ export interface PasswordStrength {
 }
 
 export function getPasswordStrength(password: string): PasswordStrength {
-  if (password.length < 10) return { score: 0, label: "Weak", hint: "Use at least 10 characters." };
+  if (password.length < 8) return { score: 0, label: "Weak", hint: "Use at least 8 characters." };
   const checks = [
-    password.length >= 14,
+    password.length >= 12,
     /[a-z]/u.test(password) && /[A-Z]/u.test(password),
     /\d/u.test(password),
     /[^\p{L}\p{N}]/u.test(password),

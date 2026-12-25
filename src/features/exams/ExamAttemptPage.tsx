@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { ArrowLeft, CheckCircle2, Clock3, Download, Keyboard, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock3, Download, Keyboard, ShieldCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { api, jsonBody } from "../../api/client";
 import { analyzeTyping, calculateGrossWpm, calculateWpm, splitCharacters } from "../typing/engine/typingEngine";
 import { useAuth } from "../account/useAuth";
 import { useAppStore } from "../../app/store";
 import { enqueueAccountSyncOperation } from "../../app/offlineSyncQueue";
+import { AuthGate } from "../../components/AuthGate";
 import { readOfflineExamPack, saveOfflineExamPack, type OfflineExamPack, type OfflineExamPassageContent, type OfflineExamProfile } from "./offlineExamCache";
 import "./ExamAttemptPage.css";
 
@@ -216,7 +217,7 @@ export default function ExamAttemptPage() {
       elapsedSeconds,
       qualificationStatus: "not-verified",
       validationStatus: "local",
-      scoringNote: "Saved on this device. Offline practice is not added to the exam leaderboard and does not verify qualification.",
+      scoringNote: "Offline practice. Results sync automatically when back online and are not ranked on the live exam leaderboard.",
     };
     setResult(localResult);
     const sessionId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `offline-exam-${Date.now()}`;
@@ -290,7 +291,16 @@ export default function ExamAttemptPage() {
   }
 
   if (authLoading) return <main className="exam-attempt-page"><div className="exam-detail-loading">Checking your account…</div></main>;
-  if (!user) return <main className="exam-attempt-page"><div className="exam-attempt-signin"><ShieldAlert size={23} /><h1>Sign in to start this exam</h1><p>Official exam attempts are stored and scored by the server for your account.</p><Link to="/login" className="primary-button">Sign in</Link></div></main>;
+  if (!user) return (
+    <main className="exam-attempt-page">
+      <AuthGate
+        title="Sign in to take this exam test"
+        description="Sign in or create a free account to start exam tests, record accuracy and speed, and track your qualification progress."
+        backTo="/exams"
+        backLabel="Back to exams"
+      />
+    </main>
+  );
   if (!mode) return <main className="exam-attempt-page"><div className="exam-detail-error">Choose either practice or test mode.</div></main>;
   const loadingPassages = passagesLoadedForId !== id || passagesLoading;
 

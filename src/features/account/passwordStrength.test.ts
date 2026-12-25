@@ -3,7 +3,7 @@ import { getPasswordStrength } from "./passwordStrength";
 
 describe("password strength feedback", () => {
   it("asks for the server-required minimum length", () => {
-    expect(getPasswordStrength("Short7!")).toMatchObject({ label: "Weak", hint: "Use at least 10 characters." });
+    expect(getPasswordStrength("Short7!")).toMatchObject({ label: "Weak", hint: "Use at least 8 characters." });
   });
 
   it("rewards length and character variety", () => {

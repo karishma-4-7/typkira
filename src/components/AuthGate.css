@@ -1,0 +1,81 @@
+.auth-gate {
+  display: grid;
+  place-items: center;
+  min-height: min(520px, calc(100vh - 180px));
+  padding: 24px 12px;
+}
+
+.auth-gate__card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(460px, 100%);
+  padding: 36px 28px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(20 26 48 / 6%);
+}
+
+html[data-theme="dark"] .auth-gate__card {
+  box-shadow: none;
+}
+
+.auth-gate__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  color: var(--purple);
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+}
+
+.auth-gate__card h1 {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font: 800 22px/1.25 Manrope, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.auth-gate__card p {
+  margin: 0;
+  max-width: 38ch;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.auth-gate__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.auth-gate__actions a {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 18px;
+}
+
+.auth-gate__back {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-gate__back:hover {
+  color: var(--purple);
+  text-decoration: underline;
+}
