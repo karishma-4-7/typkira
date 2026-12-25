@@ -10,7 +10,6 @@ import {
 } from '../types/game';
 import { soundEngine } from '../utils/sound';
 import { preloadAllVisualAssets, TITLE_BACKDROP_URL } from '../canvas/spriteLoader';
-import { PWAInstallButton } from './PWAInstallButton';
 import { RoundMapModal } from './RoundMapModal';
 
 interface TitleScreenProps {
@@ -141,7 +140,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Top Controls */}
       <div className="relative z-10 flex items-center justify-end gap-2.5 px-6 sm:px-10 pt-5">
-        <PWAInstallButton />
         <button
           type="button"
           onClick={onToggleMute}
@@ -156,7 +154,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <div className="relative z-10 flex-1 flex items-center px-6 sm:px-14 lg:px-20 py-4">
         <div className="max-w-md w-full space-y-6">
           <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-white leading-tight">
-            Outpost Protocol
+            Zombie Defense
           </h1>
 
           {/* World */}

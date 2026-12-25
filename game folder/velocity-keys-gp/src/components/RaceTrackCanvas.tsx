@@ -37,7 +37,7 @@ export const RaceTrackCanvas: React.FC<RaceTrackCanvasProps> = ({
     <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-[#0D1119] select-none shadow-2xl">
       {/* Stadium Horizon & Track Header */}
       <div
-        className={`relative h-14 bg-gradient-to-b ${horizonGradient} border-b border-white/10 px-4 flex items-center justify-between overflow-hidden`}
+        className={`relative h-9 sm:h-10 bg-gradient-to-b ${horizonGradient} border-b border-white/10 px-3 sm:px-4 flex items-center justify-between overflow-hidden`}
       >
         {/* Distant stadium floodlights */}
         <div className="absolute inset-x-0 top-1 flex justify-around pointer-events-none opacity-45">
@@ -86,7 +86,7 @@ export const RaceTrackCanvas: React.FC<RaceTrackCanvasProps> = ({
 
       {/* Top Rumble Kerb */}
       <div
-        className="h-2.5 w-full"
+        className="h-2 w-full"
         style={{
           backgroundImage: `repeating-linear-gradient(90deg, ${kerbPrimary} 0px, ${kerbPrimary} 26px, #E2E8F0 26px, #E2E8F0 52px)`,
           backgroundPositionX: `${-roadOffset * 1.4}px`,
@@ -94,7 +94,7 @@ export const RaceTrackCanvas: React.FC<RaceTrackCanvasProps> = ({
       />
 
       {/* 4-Lane Asphalt Raceway */}
-      <div className="relative bg-[#161B25] py-2">
+      <div className="relative bg-[#161B25] py-1">
         {/* Distance Markers */}
         <div className="absolute inset-y-0 left-[25%] w-px bg-white/[0.06] pointer-events-none" />
         <div className="absolute inset-y-0 left-[50%] w-px bg-white/[0.06] pointer-events-none" />
@@ -126,15 +126,15 @@ export const RaceTrackCanvas: React.FC<RaceTrackCanvasProps> = ({
         {/* Racing Lanes */}
         <div className="relative divide-y divide-dashed divide-white/15">
           {racers.map((racer) => {
-            // Map progress 0..100 into horizontal track offset (2% to 84% so car nose hits checkered line cleanly)
-            const leftPct = 2 + (racer.progress / 100) * 82;
+            // Map progress 0..100 cleanly so car nose stays visible from start line to checkered flag
+            const leftPct = (racer.progress / 100) * 80;
             const speedRatio = Math.min(1.4, racer.currentWpm / 80);
 
             return (
               <div
                 key={racer.id}
-                className={`relative h-[68px] sm:h-[74px] flex items-center ${
-                  racer.isPlayer ? 'bg-amber-500/[0.04]' : ''
+                className={`relative h-[48px] sm:h-[52px] flex items-center ${
+                  racer.isPlayer ? 'bg-amber-500/[0.06]' : ''
                 }`}
               >
                 {/* Moving Asphalt Center Lane Dashes */}
@@ -148,35 +148,35 @@ export const RaceTrackCanvas: React.FC<RaceTrackCanvasProps> = ({
                 />
 
                 {/* Driver Tag on Left */}
-                <div className="relative z-10 ml-3 w-28 sm:w-36 shrink-0 pointer-events-none">
+                <div className="relative z-10 ml-2.5 w-24 sm:w-32 shrink-0 pointer-events-none">
                   <div className="flex items-center gap-1.5">
                     <span
                       className="w-2 h-2 rounded-xs shrink-0"
                       style={{ backgroundColor: racer.car.colorHex }}
                     />
                     <span
-                      className={`text-xs font-bold truncate ${
+                      className={`text-[11px] sm:text-xs font-bold truncate ${
                         racer.isPlayer ? 'text-amber-400' : 'text-slate-200'
                       }`}
                     >
                       {racer.isPlayer ? 'YOU' : racer.name}
                     </span>
                   </div>
-                  <div className="font-mono-tabular text-[11px] text-slate-400 mt-0.5">
+                  <div className="font-mono-tabular text-[10px] text-slate-400 leading-tight">
                     {Math.round(racer.currentWpm)} WPM
                     {racer.finishedAtMs !== null && (
-                      <span className="ml-1.5 text-emerald-400 font-semibold">· P{racer.rank}</span>
+                      <span className="ml-1 text-emerald-400 font-semibold">· P{racer.rank}</span>
                     )}
                   </div>
                 </div>
 
                 {/* Moving Car Layer */}
-                <div className="relative flex-1 h-full mr-4">
+                <div className="relative flex-1 h-full mr-8 overflow-visible">
                   <div
-                    className="absolute top-1/2 -translate-y-1/2 will-change-transform"
+                    className="absolute top-1/2 will-change-transform"
                     style={{
                       left: `${leftPct}%`,
-                      transform: 'translate(-15%, -50%)',
+                      transform: 'translate(0, -50%)',
                     }}
                   >
                     <RaceCarSprite
@@ -195,7 +195,7 @@ export const RaceTrackCanvas: React.FC<RaceTrackCanvasProps> = ({
 
       {/* Bottom Rumble Kerb */}
       <div
-        className="h-2.5 w-full"
+        className="h-2 w-full"
         style={{
           backgroundImage: `repeating-linear-gradient(90deg, ${kerbPrimary} 0px, ${kerbPrimary} 26px, #E2E8F0 26px, #E2E8F0 52px)`,
           backgroundPositionX: `${-roadOffset * 1.4}px`,

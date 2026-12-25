@@ -7,9 +7,11 @@ import {
   NavLink,
   Route,
   Routes,
+  useNavigate,
   useParams,
   useLocation,
 } from "react-router-dom";
+import { navigateBackOrFallback } from "./components/backNavigation";
 import {
   Activity,
   ArrowLeft,
@@ -55,6 +57,7 @@ import { api, jsonBody } from "./api/client";
 import { AuthProvider } from "./features/account/AuthContext";
 import { useAuth } from "./features/account/useAuth";
 import { AuthGate } from "./components/AuthGate";
+import { PWAInstallButton } from "./components/PWAInstallButton";
 import { getLessonProgress, saveLessonProgress } from "./features/typing/history/typingLessonProgress";
 import { clearTypingHistory, getTypingHistory, mergeTypingHistory, type TypingSessionRecord } from "./features/typing/history/typingHistory";
 const AccountSettingsPage = lazy(() => import("./features/account/AccountPages").then((module) => ({ default: module.AccountSettingsPage })));
@@ -97,11 +100,25 @@ const navigation = [
   { label: "Dashboard", path: "/", icon: LayoutDashboard },
   { label: "Typing Practice", path: "/practice", icon: Keyboard },
   { label: "Learning Centre", path: "/lessons", icon: BookOpen },
-  { label: "Games & Arena", path: "/games", icon: Gamepad2 },
+  { label: "Games", path: "/games", icon: Gamepad2 },
+  { label: "Live Arena", path: "/arena", icon: UsersRound },
   { label: "Exam Centre", path: "/exams", icon: GraduationCap },
   { label: "Leaderboards", path: "/leaderboard", icon: Trophy },
   { label: "Analytics", path: "/progress", icon: BarChart3 },
 ];
+
+const ANNOUNCEMENTS_CACHE_KEY = "typkira_cached_announcements_v1";
+
+function readCachedAnnouncements(): SiteNotice[] {
+  try {
+    const raw = window.localStorage.getItem(ANNOUNCEMENTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 interface SiteNotice {
   id: string;
@@ -119,8 +136,6 @@ function AppShell() {
     () => typeof navigator === "undefined" || navigator.onLine
   );
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
-  const [serviceWorkerUpdateReady, setServiceWorkerUpdateReady] = useState(false);
-  const serviceWorkerActivationRequested = useRef(false);
   const location = useLocation();
   const isGameRoute = /^\/games\/[^/]+\/?$/u.test(location.pathname);
   const { user, setUser } = useAuth();
@@ -128,7 +143,7 @@ function AppShell() {
   const sessions = useAppStore((s) => s.sessions);
   const gameProgress = useAppStore((s) => s.gameProgress);
   const [syncState, setSyncState] = useState<{ owner: string; status: string }>({ owner: "", status: "local" });
-  const [announcements, setAnnouncements] = useState<SiteNotice[]>([]);
+  const [announcements, setAnnouncements] = useState<SiteNotice[]>(readCachedAnnouncements);
   const [dismissedAnnouncements, setDismissedAnnouncements] = useState<string[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
@@ -143,28 +158,23 @@ function AppShell() {
 
   useEffect(() => {
     let alive = true;
-    api<{ announcements: SiteNotice[] }>("/api/public/config")
-      .then((result) => { if (alive) setAnnouncements(result.announcements); })
-      .catch(() => { if (alive) setAnnouncements([]); });
-    return () => { alive = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
-    let alive = true;
-    const announce = () => { if (alive) setServiceWorkerUpdateReady(true); };
-    const onControllerChange = () => {
-      if (serviceWorkerActivationRequested.current) window.location.reload();
+    const loadAnnouncements = () => {
+      if (!navigator.onLine) return;
+      api<{ announcements: SiteNotice[] }>("/api/public/config")
+        .then((result) => {
+          if (!alive) return;
+          setAnnouncements(result.announcements);
+          try {
+            window.localStorage.setItem(ANNOUNCEMENTS_CACHE_KEY, JSON.stringify(result.announcements));
+          } catch { /* ignore storage quota */ }
+        })
+        .catch(() => { /* keep last online cached announcements when offline */ });
     };
-    window.addEventListener("typeforge-sw-update-ready", announce);
-    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
-    void navigator.serviceWorker.getRegistration().then((registration) => {
-      if (alive && registration?.waiting && navigator.serviceWorker.controller) announce();
-    });
+    loadAnnouncements();
+    window.addEventListener("online", loadAnnouncements);
     return () => {
       alive = false;
-      window.removeEventListener("typeforge-sw-update-ready", announce);
-      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      window.removeEventListener("online", loadAnnouncements);
     };
   }, []);
 
@@ -498,19 +508,13 @@ function AppShell() {
               </div>
             )}
 
-            {serviceWorkerUpdateReady && <button className="sw-update-button" type="button" title="Apply the available update and reload" onClick={async () => {
-              const registration = await navigator.serviceWorker.getRegistration();
-              if (registration?.waiting) {
-                serviceWorkerActivationRequested.current = true;
-                registration.waiting.postMessage({ type: "SKIP_WAITING" });
-              }
-            }}><RefreshCw size={14} /><span>Update ready</span></button>}
-
             <div className="streak-pill" title={`${streak} day typing streak`}>
               <Flame size={16} />
               <strong>{streak}</strong>
               <span>day streak</span>
             </div>
+
+            <PWAInstallButton />
 
             <div className="tf-notify-wrap">
               <button
@@ -930,9 +934,9 @@ function Games() {
         </div>
 
         <div className="games-arena-copy">
-          <div className="eyebrow">LIVE ARENA</div>
-          <h2>Race with other typists</h2>
-          <p>Join a public room or create a private race.</p>
+          <div className="eyebrow">LIVE TYPING ARENA</div>
+          <h2>Real-time live typing races</h2>
+          <p>Join open SSC, Railway, UP Police, and High Court race rooms or create a private room code to race with live tracks, WPM, and accuracy standings.</p>
         </div>
 
         <NavLink className="secondary-button games-arena-link" to="/arena">
@@ -942,7 +946,7 @@ function Games() {
 
       <div className="section-row">
         <div>
-          <h2>Game library</h2>
+          <h2>Solo game library</h2>
         </div>
       </div>
 
@@ -959,22 +963,24 @@ function Games() {
             const progress = progressByGame[definition.id];
             const target = user ? `/games/${definition.id}` : `/account?returnTo=${encodeURIComponent(`/games/${definition.id}`)}`;
             return (
-              <NavLink to={target} className="game-card game-integrated-card" key={definition.id}>
-                <div className="game-art">
+              <div className="game-card game-integrated-card" key={definition.id}>
+                <NavLink to={target} className="game-art" aria-label={`Play ${definition.name}`}>
                   <img src={definition.artworkUrl} alt={`${definition.name} game artwork`} loading="lazy" />
                   <span className="game-art-play">
                     {user ? <><Gamepad2 size={25} /> PLAY</> : <><LogIn size={20} /> SIGN IN</>}
                   </span>
-                </div>
+                </NavLink>
                 <div className="game-card-body">
                   <h3>{definition.name}</h3>
                   <p>{definition.description}</p>
                   <div className="game-card-bottom">
                     <span>{user ? `Level ${progress?.currentLevel ?? 1}` : "Sign in to play"}</span>
-                    <span className="round-arrow"><ArrowRight size={16} /></span>
+                    <NavLink to={target} className="round-arrow" aria-label={`Open ${definition.name}`}>
+                      <ArrowRight size={16} />
+                    </NavLink>
                   </div>
                 </div>
-              </NavLink>
+              </div>
             );
           })}
         </div>
@@ -985,6 +991,7 @@ function Games() {
 
 function GameRunner() {
   const { gameId = "" } = useParams();
+  const navigate = useNavigate();
   const runnerRef = useRef<HTMLElement>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
@@ -1047,7 +1054,7 @@ function GameRunner() {
 
   return (
     <section className="game-runner" ref={runnerRef}>
-      <NavLink to="/games" className="game-exit-button"><ArrowLeft size={16} /> Games library</NavLink>
+      <button type="button" className="game-exit-button" onClick={() => navigateBackOrFallback(navigate, "/games")}><ArrowLeft size={16} /> Back</button>
       <div className="game-runner-controls">
         {fullscreenProblem && <span role="status">{fullscreenProblem}</span>}
         <button type="button" className="game-fullscreen-button" onClick={() => setRetryAttempt((attempt) => attempt + 1)} aria-label="Reload game" title="Reload game">
@@ -1070,97 +1077,166 @@ function SettingsPage() {
   const { user } = useAuth();
   const clearSessions = useAppStore((s) => s.clearSessions);
   const [typingHistory, setTypingHistory] = useState<TypingSessionRecord[]>(getTypingHistory);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [theme, setTheme] = useThemePreference();
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncingNow, setSyncingNow] = useState(false);
+  const [syncNote, setSyncNote] = useState("");
+
+  const ownerKey = user?.id ?? "guest";
+
+  const refreshPending = useCallback(async () => {
+    try {
+      const pending = await listPendingSyncOperations(ownerKey);
+      setPendingCount(pending.length);
+    } catch {
+      setPendingCount(0);
+    }
+  }, [ownerKey]);
 
   useEffect(() => {
+    let alive = true;
+    const loadPending = () => {
+      listPendingSyncOperations(ownerKey)
+        .then((pending) => { if (alive) setPendingCount(pending.length); })
+        .catch(() => { if (alive) setPendingCount(0); });
+    };
     const refreshHistory = () => setTypingHistory(getTypingHistory());
+    const onOnline = () => { setIsOnline(true); loadPending(); };
+    const onOffline = () => setIsOnline(false);
+    loadPending();
     window.addEventListener("typing-platform-history-updated", refreshHistory);
     window.addEventListener("typeforge-account-scope-changed", refreshHistory);
     window.addEventListener("storage", refreshHistory);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
     return () => {
+      alive = false;
       window.removeEventListener("typing-platform-history-updated", refreshHistory);
       window.removeEventListener("typeforge-account-scope-changed", refreshHistory);
       window.removeEventListener("storage", refreshHistory);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
     };
-  }, []);
+  }, [ownerKey]);
+
+  async function syncNow() {
+    if (!user) { setSyncNote("Sign in to sync your saved progress online."); return; }
+    if (!navigator.onLine) { setSyncNote("You are offline. Changes will sync automatically when internet returns."); return; }
+    setSyncingNow(true);
+    setSyncNote("");
+    try {
+      const pending = await listPendingSyncOperations(user.id);
+      if (pending.length) {
+        const response = await api<{ acknowledgedOperationIds: string[] }>("/api/sync", {
+          method: "POST",
+          body: jsonBody({ operations: pending.map(({ id, kind, payload, createdAt }) => ({ id, kind, payload, createdAt })) }),
+        });
+        await acknowledgeSyncOperations(user.id, response.acknowledgedOperationIds ?? []);
+      }
+      window.dispatchEvent(new Event("online"));
+      await refreshPending();
+      setSyncNote("All saved progress is synced with your account.");
+    } catch {
+      setSyncNote("Could not reach the server right now. Your offline data is safe on this device.");
+    } finally {
+      setSyncingNow(false);
+    }
+  }
 
   return (
     <>
       <SectionHeading
-        eyebrow="PREFERENCES / 06"
+        eyebrow="PREFERENCES"
         title="Settings"
-        description="Review account-scoped progress and the way this device syncs when you are online."
+        description="Manage appearance, offline sync, and saved local typing data."
       />
 
       <div className="settings-grid">
+        <div className="panel setting-panel theme-setting-panel">
+          <div className="settings-icon"><Sparkles size={22} /></div>
+          <h3>Appearance</h3>
+          <p>Switch between light and dark theme, or match your device.</p>
+          <label className="setting-row theme-setting-row">
+            <span>Theme</span>
+            <select aria-label="Theme" value={theme} onChange={(event) => setTheme(event.target.value as "light" | "dark" | "system")}>
+              <option value="system">Device default</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="panel setting-panel">
+          <div className="settings-icon">
+            <RefreshCw size={22} />
+          </div>
+
+          <h3>Offline sync</h3>
+          <p>
+            When offline, your last online data stays visible and new practice saves locally. Reconnecting uploads everything automatically.
+          </p>
+
+          <div className="setting-row">
+            <span>Connection</span>
+            <strong>{isOnline ? "Online" : "Offline"}</strong>
+          </div>
+
+          <div className="setting-row">
+            <span>Pending uploads</span>
+            <strong>{pendingCount}</strong>
+          </div>
+
+          {syncNote && <p style={{ fontSize: "11px", margin: 0 }}>{syncNote}</p>}
+
+          <button className="secondary-button" disabled={syncingNow || !isOnline} onClick={() => void syncNow()}>
+            <RefreshCw size={14} /> {syncingNow ? "Syncing…" : "Sync now"}
+          </button>
+        </div>
+
+        <PWAInstallButton variant="card" />
+
         <div className="panel setting-panel">
           <div className="settings-icon">
             <ShieldCheck size={22} />
           </div>
 
-          <h3>Privacy & data</h3>
+          <h3>Privacy &amp; data</h3>
           <p>
-            Practice works offline and saves on this device. When you sign in, completed sessions, lessons, and game progress are queued for account sync and retained until the server acknowledges them.
+            Typing sessions and game scores are stored on this device and linked to your account when signed in.
           </p>
 
           <div className="setting-row">
-            <span>Saved sessions</span>
+            <span>Saved local sessions</span>
             <strong>{typingHistory.length}</strong>
           </div>
 
-          <button
-            className="danger-button"
-            onClick={() => {
-              if (
-                  window.confirm(
-                  "Delete local typing sessions and unsent typing-session sync items from this device? Synced account records on the server are not deleted."
-                )
-              ) {
-                clearSessions();
-                clearTypingHistory();
-                void clearPendingSyncOperationsOfKind(user?.id ?? "guest", "typing-session");
-                setTypingHistory([]);
-                window.dispatchEvent(new CustomEvent("typing-platform-history-updated", { detail: { saved: false } }));
-              }
-            }}
-          >
-            Delete local typing sessions
-          </button>
-        </div>
-
-        <div className="panel setting-panel">
-          <div className="settings-icon">
-            <Settings size={22} />
-          </div>
-
-          <h3>Platform configuration</h3>
-          <p>
-            Secure sign-in, admin tools, shared feedback, and account sync need a server and database. Practice and games remain available without a subscription.
-          </p>
-
-          <div className="setting-row">
-            <span>Current interface</span>
-            <strong>English</strong>
-          </div>
-
-          <div className="setting-row">
-            <span>App stage</span>
-            <strong>Offline-ready shell</strong>
-          </div>
-        </div>
-
-        <div className="panel setting-panel theme-setting-panel">
-          <div className="settings-icon"><Sparkles size={22} /></div>
-          <h3>Appearance</h3>
-          <p>Choose a light or dark workspace, or follow your device setting.</p>
-          <label className="setting-row theme-setting-row">
-            <span>Theme</span>
-            <select aria-label="Theme" value={theme} onChange={(event) => setTheme(event.target.value as "light" | "dark" | "system")}>
-              <option value="system">Use device setting</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
+          {confirmClear ? (
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                className="danger-button"
+                onClick={() => {
+                  setConfirmClear(false);
+                  clearSessions();
+                  clearTypingHistory();
+                  void clearPendingSyncOperationsOfKind(user?.id ?? "guest", "typing-session");
+                  setTypingHistory([]);
+                  void refreshPending();
+                  window.dispatchEvent(new CustomEvent("typing-platform-history-updated", { detail: { saved: false } }));
+                }}
+              >
+                Confirm delete
+              </button>
+              <button className="secondary-button" onClick={() => setConfirmClear(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button className="danger-button" onClick={() => setConfirmClear(true)}>
+              Clear local sessions
+            </button>
+          )}
         </div>
       </div>
     </>

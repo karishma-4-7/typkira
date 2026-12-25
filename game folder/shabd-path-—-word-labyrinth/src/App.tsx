@@ -11,7 +11,6 @@ import { TitleScreen } from './components/TitleScreen';
 import { ZombieArena2D } from './components/ZombieArena2D';
 import { GameModals } from './components/GameModals';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   DifficultyLevel,
   GamePlayMode,
@@ -515,10 +514,6 @@ export default function App() {
             <span className="font-mono-tabular font-bold text-sm text-white">
               {hud.score.toLocaleString()}
             </span>
-          </div>
-
-          <div className="hidden lg:block">
-            <PWAInstallButton />
           </div>
 
           <button

@@ -200,8 +200,8 @@ export const GAME_INTEGRATIONS: GameIntegration[] = [
   integration(
     {
       id: "outpost-protocol",
-      name: "Outpost Protocol",
-      description: "Defend three worlds in a bilingual Hindi and English typing game with rounds, endless play, and adaptive difficulty.",
+      name: "Zombie Defense",
+      description: "Defend three worlds in a bilingual Hindi and English zombie typing game with rounds, endless play, and rising difficulty.",
       entryPoint: "game folder/shabd-path-—-word-labyrinth/src/App.tsx",
       version: "1.0.0",
       isEnabled: true,
@@ -213,8 +213,8 @@ export const GAME_INTEGRATIONS: GameIntegration[] = [
   integration(
     {
       id: "velocity-keys-gp",
-      name: "Velocity Keys GP",
-      description: "Race through multi-round typing challenges with difficulty tiers, custom tracks, records, and synthesized engine audio.",
+      name: "Car Race",
+      description: "Race through multi-round typing challenges with 4 visible lanes, difficulty tiers, custom tracks, records, and engine sound effects.",
       entryPoint: "game folder/velocity-keys-gp/src/App.tsx",
       version: "1.0.0",
       isEnabled: true,
@@ -226,8 +226,8 @@ export const GAME_INTEGRATIONS: GameIntegration[] = [
   integration(
     {
       id: "aegis-orbit",
-      name: "Aegis Orbit",
-      description: "Defend planets in 3D space by typing English and Hindi words, sentences, and Shift-capitalized terms.",
+      name: "Space Defense",
+      description: "Defend planets in space by typing English and Hindi words, sentences, and Shift-capitalized terms across escalating waves.",
       entryPoint: "game folder/aegis-orbit-—-3d-planetary-typing-defense/src/App.tsx",
       version: "1.0.0",
       isEnabled: true,

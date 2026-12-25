@@ -53,8 +53,8 @@ export async function showAppNotification(title: string, body: string, tag = "ty
         await registration.showNotification(title, {
           body,
           tag,
-          icon: "/pwa-192x192.png",
-          badge: "/pwa-192x192.png",
+          icon: "/typkira-logo.svg",
+          badge: "/typkira-logo.svg",
         });
         return true;
       }
@@ -63,7 +63,7 @@ export async function showAppNotification(title: string, body: string, tag = "ty
     // fallback to window Notification
   }
   try {
-    new Notification(title, { body, tag, icon: "/pwa-192x192.png" });
+    new Notification(title, { body, tag, icon: "/typkira-logo.svg" });
     return true;
   } catch {
     return false;

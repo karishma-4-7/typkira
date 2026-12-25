@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, BookOpenText, Clock3, ExternalLink, Info, ShieldAlert, ShieldCheck, Trophy, UsersRound } from "lucide-react";
+import { BookOpenText, Clock3, ExternalLink, Info, ShieldAlert, ShieldCheck, Trophy, UsersRound } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api/client";
+import { BackButton } from "../../components/BackButton";
 import { readOfflineExamPack, saveOfflineExamPack } from "./offlineExamCache";
 import "./ExamProfilePage.css";
 
@@ -117,12 +118,12 @@ export default function ExamProfilePage() {
   const rules = profile?.ruleConfiguration ?? null;
 
   if (loading) return <main className="exam-detail-page"><div className="exam-detail-loading">Loading exam profile…</div></main>;
-  if (problem || !profile) return <main className="exam-detail-page"><Link className="exam-detail-back" to="/exams"><ArrowLeft size={15} /> All exams</Link><div className="exam-detail-error" role="alert">{problem || "Exam profile was not found."}</div></main>;
+  if (problem || !profile) return <main className="exam-detail-page"><BackButton fallbackTo="/exams" label="Back" /><div className="exam-detail-error" role="alert">{problem || "Exam profile was not found."}</div></main>;
 
   const readyForExamMode = profile.verified && passages.length > 0;
   return (
     <main className="exam-detail-page">
-      <Link className="exam-detail-back" to="/exams"><ArrowLeft size={15} /> All exam profiles</Link>
+      <BackButton fallbackTo="/exams" label="Back" />
       <header className="exam-detail-heading">
         <div className="exam-detail-heading-content">
           <div className="exam-directory-eyebrow">{profile.organization} · {profile.recruitmentCycle}</div>

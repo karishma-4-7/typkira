@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { ArrowLeft, CheckCircle2, Clock3, Download, Keyboard, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Clock3, Download, Keyboard, ShieldCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { api, jsonBody } from "../../api/client";
 import { analyzeTyping, calculateGrossWpm, calculateWpm, splitCharacters } from "../typing/engine/typingEngine";
@@ -8,6 +8,7 @@ import { useAuth } from "../account/useAuth";
 import { useAppStore } from "../../app/store";
 import { enqueueAccountSyncOperation } from "../../app/offlineSyncQueue";
 import { AuthGate } from "../../components/AuthGate";
+import { BackButton } from "../../components/BackButton";
 import { readOfflineExamPack, saveOfflineExamPack, type OfflineExamPack, type OfflineExamPassageContent, type OfflineExamProfile } from "./offlineExamCache";
 import "./ExamAttemptPage.css";
 
@@ -305,7 +306,7 @@ export default function ExamAttemptPage() {
   const loadingPassages = passagesLoadedForId !== id || passagesLoading;
 
   return <main className="exam-attempt-page">
-    <Link className="exam-detail-back" to={`/exams/${encodeURIComponent(id)}`}><ArrowLeft size={15} /> Back to exam profile</Link>
+    <BackButton fallbackTo={`/exams/${encodeURIComponent(id)}`} label="Back" />
     {!attempt && <section className="panel exam-attempt-start">
       <div className="exam-directory-eyebrow">{mode === "practice" ? "EXAM PRACTICE" : "TIMED EXAM TEST"}</div>
       <h1>{mode === "practice" ? "Start rule-based practice" : "Start a timed test"}</h1>

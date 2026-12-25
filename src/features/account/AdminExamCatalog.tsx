@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   FilePlus2,
+  Globe,
   Pencil,
   RefreshCw,
   Search,
@@ -81,16 +84,23 @@ function presetToRuleValues(
   };
 }
 
-export default function AdminExamCatalog() {
+const PAGE_SIZE = 30;
+
+export default function AdminExamCatalog({ initialStatusFilter = "all" }: { initialStatusFilter?: "all" | "edited" | "verified" | "unverified" | "needs-update" }) {
   const [subTab, setSubTab] = useState<CatalogSubTab>("rules");
   const [overrides, setOverrides] = useState<Record<string, RuleEditorValues>>({});
+  const [catalogChecks, setCatalogChecks] = useState<Record<string, { summary: string; checkedAt: string; sources?: Array<{ title: string; url: string }> }>>({});
   const [aiConfigured, setAiConfigured] = useState(false);
   const [loadingRules, setLoadingRules] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All Exams");
-  const [statusFilter, setStatusFilter] = useState<"all" | "edited" | "verified">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "edited" | "verified" | "unverified" | "needs-update">(initialStatusFilter);
+  const [page, setPage] = useState(1);
+  const [showAll, setShowAll] = useState(false);
   const [editorTarget, setEditorTarget] = useState<RuleEditorValues | null>(null);
   const [verifyingId, setVerifyingId] = useState("");
+  const [batchVerifying, setBatchVerifying] = useState(false);
+  const [confirmArchiveId, setConfirmArchiveId] = useState("");
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
 
@@ -118,11 +128,19 @@ export default function AdminExamCatalog() {
     setLoadingRules(true);
     setProblem("");
     try {
-      const res = await api<{ overrides: RuleEditorValues[]; aiConfigured: boolean }>("/api/admin/exams/rule-overrides");
+      const [res, checksRes] = await Promise.all([
+        api<{ overrides: RuleEditorValues[]; aiConfigured: boolean }>("/api/admin/exams/rule-overrides"),
+        api<{ checks?: Array<{ presetId: string; summary: string; checkedAt: string; sources?: Array<{ title: string; url: string }> }> }>("/api/exams/catalog-checks").catch(() => ({ checks: [] })),
+      ]);
       const map: Record<string, RuleEditorValues> = {};
       for (const item of res.overrides ?? []) map[item.presetId] = item;
       setOverrides(map);
       setAiConfigured(Boolean(res.aiConfigured));
+      const checkMap: Record<string, { summary: string; checkedAt: string; sources?: Array<{ title: string; url: string }> }> = {};
+      for (const check of checksRes.checks ?? []) {
+        checkMap[check.presetId] = { summary: check.summary, checkedAt: check.checkedAt, sources: check.sources };
+      }
+      setCatalogChecks(checkMap);
     } catch (cause) {
       setProblem(cause instanceof Error ? cause.message : "Could not load exam rules.");
     } finally {
@@ -158,13 +176,68 @@ export default function AdminExamCatalog() {
     return EXAMS_CATALOG.filter((exam) => {
       const ov = overrides[exam.id];
       const name = ov?.examName || exam.name;
+      const status = ov?.aiVerdict === "mismatch" ? "needs-update" : (ov?.verificationStatus || "under-verification");
       if (categoryFilter !== "All Exams" && exam.category !== categoryFilter) return false;
       if (statusFilter === "edited" && !ov) return false;
-      if (statusFilter === "verified" && ov?.verificationStatus !== "verified") return false;
+      if (statusFilter === "verified" && status !== "verified") return false;
+      if (statusFilter === "unverified" && status !== "under-verification") return false;
+      if (statusFilter === "needs-update" && status !== "needs-update") return false;
       if (!q) return true;
       return `${name} ${exam.shortName} ${exam.conductingBody} ${exam.category}`.toLowerCase().includes(q);
     });
   }, [search, categoryFilter, statusFilter, overrides]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredExams.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleExams = useMemo(
+    () => (showAll ? filteredExams : filteredExams.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)),
+    [filteredExams, showAll, safePage],
+  );
+
+  async function runBatchOfficialCheck() {
+    if (!filteredExams.length) return;
+    setBatchVerifying(true);
+    setProblem("");
+    setNotice("");
+    try {
+      const res = await api<{ checks?: Array<{ presetId: string; status?: string; summary: string; checkedAt: string; sources?: Array<{ title: string; url: string }> }>; message?: string }>(
+        "/api/admin/exams/catalog-verify-batch",
+        {
+          method: "POST",
+          body: jsonBody({
+            category: categoryFilter,
+            presets: filteredExams.map((exam) => ({
+              id: exam.id,
+              name: overrides[exam.id]?.examName || exam.name,
+              conductingBody: exam.conductingBody,
+              category: exam.category,
+              targetSpeedWpm: overrides[exam.id]?.targetSpeedWpm ?? exam.targetSpeedWpm,
+              durationMinutes: overrides[exam.id]?.durationMinutes ?? exam.durationMinutes,
+              backspacePolicy: overrides[exam.id]?.backspacePolicy || exam.backspacePolicy,
+              errorRuleLabel: overrides[exam.id]?.errorRuleLabel || exam.errorRuleLabel,
+            })),
+          }),
+        },
+      );
+      const updates = res.checks ?? [];
+      if (updates.length) {
+        setCatalogChecks((cur) => {
+          const next = { ...cur };
+          for (const check of updates) {
+            if (check.presetId && check.summary) {
+              next[check.presetId] = { summary: check.summary, checkedAt: check.checkedAt, sources: check.sources };
+            }
+          }
+          return next;
+        });
+      }
+      setNotice(`Checked ${updates.length} exam notice${updates.length === 1 ? "" : "s"} against live web sources. Review findings below before publishing.`);
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : "Batch official web verification failed. Make sure GEMINI_API_KEY is configured in server secrets.");
+    } finally {
+      setBatchVerifying(false);
+    }
+  }
 
   async function quickAiVerify(exam: (typeof EXAMS_CATALOG)[number]) {
     const values = presetToRuleValues(exam, overrides[exam.id]);
@@ -195,6 +268,32 @@ export default function AdminExamCatalog() {
       setNotice(`AI checked "${exam.shortName}": ${v.verdict.replace("_", " ")} (${v.confidence}% confidence).`);
     } catch (cause) {
       setProblem(cause instanceof Error ? cause.message : "AI verification failed.");
+    } finally {
+      setVerifyingId("");
+    }
+  }
+
+  async function markManuallyVerified(exam: (typeof EXAMS_CATALOG)[number]) {
+    const values = presetToRuleValues(exam, overrides[exam.id]);
+    setVerifyingId(exam.id);
+    setProblem("");
+    setNotice("");
+    try {
+      const savedRes = await api<{ override: RuleEditorValues }>(
+        `/api/admin/exams/rule-overrides/${encodeURIComponent(exam.id)}`,
+        {
+          method: "PUT",
+          body: jsonBody({
+            ...values,
+            verificationStatus: "verified",
+            notes: values.notes || "Manually reviewed and marked verified by admin.",
+          }),
+        },
+      );
+      setOverrides((cur) => ({ ...cur, [exam.id]: savedRes.override }));
+      setNotice(`Marked "${exam.shortName}" as verified.`);
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : "Could not mark exam as verified.");
     } finally {
       setVerifyingId("");
     }
@@ -262,7 +361,9 @@ export default function AdminExamCatalog() {
   }
 
   const editedCount = Object.keys(overrides).length;
-  const verifiedCount = Object.values(overrides).filter((o) => o.verificationStatus === "verified").length;
+  const verifiedCount = Object.values(overrides).filter((o) => o.verificationStatus === "verified" && o.aiVerdict !== "mismatch").length;
+  const needsUpdateCount = Object.values(overrides).filter((o) => o.aiVerdict === "mismatch" || o.verificationStatus === "needs-update").length;
+  const unverifiedCount = Math.max(0, EXAMS_CATALOG.length - verifiedCount - needsUpdateCount);
 
   return (
     <div className="adm-catalog">
@@ -288,11 +389,51 @@ export default function AdminExamCatalog() {
         <div className="adm-subtabs-stats">
           <span>{editedCount} edited</span>
           <span>{verifiedCount} verified</span>
+          <span>{unverifiedCount} unverified</span>
           <span className={aiConfigured ? "is-ready" : ""}>
             <Sparkles size={13} /> {aiConfigured ? "AI verify ready" : "AI verify needs key"}
           </span>
         </div>
       </div>
+
+      {subTab === "rules" && (unverifiedCount > 0 || needsUpdateCount > 0) && (
+        <div
+          className="adm-panel"
+          role="status"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "12px",
+            borderLeft: `4px solid ${needsUpdateCount > 0 ? "#dc2626" : "#d97706"}`,
+            background: needsUpdateCount > 0 ? "rgba(220, 38, 38, 0.08)" : "rgba(217, 119, 6, 0.08)",
+            padding: "12px 16px",
+          }}
+        >
+          <div style={{ fontSize: "13px" }}>
+            <strong>{unverifiedCount} unverified</strong>
+            {needsUpdateCount > 0 ? <> · <strong style={{ color: "#dc2626" }}>{needsUpdateCount} flagged for update</strong></> : null}
+            <span className="adm-cell-sub" style={{ display: "block", marginTop: "2px" }}>
+              {aiConfigured
+                ? "Use “Verify next 5 (web)” to check official notices automatically, or review and mark verified manually."
+                : "Set GEMINI_API_KEY in Secrets to enable live official notice checks, or review each exam and click Mark Verified."}
+            </span>
+          </div>
+          <div style={{ display: "inline-flex", gap: "8px", flexWrap: "wrap" }}>
+            {needsUpdateCount > 0 && (
+              <button type="button" className="secondary-button" onClick={() => { setStatusFilter("needs-update"); setPage(1); }}>
+                Show needs update ({needsUpdateCount})
+              </button>
+            )}
+            {unverifiedCount > 0 && (
+              <button type="button" className="secondary-button" onClick={() => { setStatusFilter("unverified"); setPage(1); }}>
+                Show unverified ({unverifiedCount})
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {problem && <InlineNotice tone="error">{problem}</InlineNotice>}
       {notice && <InlineNotice tone="success">{notice}</InlineNotice>}
@@ -304,19 +445,30 @@ export default function AdminExamCatalog() {
               <Search size={15} />
               <input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                 placeholder="Search any exam (SSC CGL, NTPC, CPCT, UP Police…)"
               />
             </label>
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Filter by category">
+            <select value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }} aria-label="Filter by category">
               <option value="All Exams">All categories</option>
               {EXAM_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
             </select>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} aria-label="Filter by status">
-              <option value="all">All exams</option>
-              <option value="edited">Edited by admin</option>
+            <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as typeof statusFilter); setPage(1); }} aria-label="Filter by status">
+              <option value="all">All exams ({EXAMS_CATALOG.length})</option>
               <option value="verified">Verified only</option>
+              <option value="unverified">Unverified</option>
+              <option value="needs-update">Needs update</option>
+              <option value="edited">Edited by admin</option>
             </select>
+            <button
+              type="button"
+              className="secondary-button adm-refresh-btn"
+              disabled={batchVerifying || loadingRules || filteredExams.length === 0}
+              onClick={() => void runBatchOfficialCheck()}
+              title={aiConfigured ? "Check up to 5 oldest-checked exams against official web notices" : "Requires GEMINI_API_KEY in server secrets"}
+            >
+              <Globe size={14} /> {batchVerifying ? "Checking…" : "Verify next 5 (web)"}
+            </button>
             <button type="button" className="secondary-button adm-refresh-btn" disabled={loadingRules} onClick={() => void loadRules()}>
               <RefreshCw size={14} /> Refresh
             </button>
@@ -339,8 +491,9 @@ export default function AdminExamCatalog() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredExams.slice(0, 60).map((exam) => {
+                  {visibleExams.map((exam) => {
                     const ov = overrides[exam.id];
+                    const webCheck = catalogChecks[exam.id];
                     const name = ov?.examName || exam.name;
                     const speed = ov?.targetSpeedWpm ?? exam.targetSpeedWpm;
                     const hiSpeed = ov?.hindiTargetWpm ?? exam.hindiTargetWpm;
@@ -371,6 +524,11 @@ export default function AdminExamCatalog() {
                               AI: {ov.aiVerdict?.replace("_", " ")} ({ov.aiConfidence ?? 0}%)
                             </div>
                           )}
+                          {webCheck?.summary && (
+                            <div className="adm-cell-sub adm-ai-snippet" title={webCheck.summary}>
+                              Web check: {webCheck.summary.slice(0, 72)}{webCheck.summary.length > 72 ? "…" : ""}
+                            </div>
+                          )}
                         </td>
                         <td>
                           <div className="adm-row-actions">
@@ -389,6 +547,17 @@ export default function AdminExamCatalog() {
                             >
                               <Sparkles size={13} /> {verifyingId === exam.id ? "…" : "AI Verify"}
                             </button>
+                            {ov?.verificationStatus !== "verified" && (
+                              <button
+                                type="button"
+                                className="adm-action-btn"
+                                disabled={verifyingId === exam.id}
+                                onClick={() => void markManuallyVerified(exam)}
+                                title="Confirm you checked the official notice and mark this exam verified"
+                              >
+                                <Check size={13} /> Verify
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -396,11 +565,47 @@ export default function AdminExamCatalog() {
                   })}
                 </tbody>
               </table>
-              {filteredExams.length > 60 && (
-                <p className="adm-table-note">
-                  Showing first 60 of {filteredExams.length} matching exams. Narrow the search bar to find a specific exam.
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginTop: "12px" }}>
+                <p className="adm-table-note" style={{ margin: 0 }}>
+                  {showAll
+                    ? `Showing all ${filteredExams.length} matching exams.`
+                    : `Showing ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, filteredExams.length)} of ${filteredExams.length} matching exams.`}
                 </p>
-              )}
+                <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => { setShowAll((v) => !v); setPage(1); }}
+                  >
+                    {showAll ? "Paginate (30/page)" : `Show all (${filteredExams.length})`}
+                  </button>
+                  {!showAll && totalPages > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={safePage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        aria-label="Previous page"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span style={{ fontSize: "12px", fontWeight: 600 }}>
+                        Page {safePage} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        aria-label="Next page"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </section>
@@ -535,19 +740,39 @@ export default function AdminExamCatalog() {
                             >
                               {p.publication_status === "published" ? "Unpublish" : "Publish"}
                             </button>
-                            <button
-                              type="button"
-                              className="adm-action-btn"
-                              disabled={busy}
-                              aria-label={`Archive ${p.exam_name}`}
-                              onClick={() => {
-                                if (window.confirm(`Archive "${p.exam_name}"?`)) {
-                                  void profileAction(`/api/admin/exams/profiles/${p.profile_id}`, `Archived "${p.exam_name}".`, {}, "DELETE");
-                                }
-                              }}
-                            >
-                              <Trash2 size={12} />
-                            </button>
+                            {confirmArchiveId === p.profile_id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="adm-action-btn"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setConfirmArchiveId("");
+                                    void profileAction(`/api/admin/exams/profiles/${p.profile_id}`, `Archived "${p.exam_name}".`, {}, "DELETE");
+                                  }}
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  className="adm-action-btn"
+                                  disabled={busy}
+                                  onClick={() => setConfirmArchiveId("")}
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="adm-action-btn"
+                                disabled={busy}
+                                aria-label={`Archive ${p.exam_name}`}
+                                onClick={() => setConfirmArchiveId(p.profile_id)}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

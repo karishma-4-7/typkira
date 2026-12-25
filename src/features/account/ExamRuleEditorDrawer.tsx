@@ -68,6 +68,7 @@ export function ExamRuleEditorDrawer({
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
   const [aiResult, setAiResult] = useState<AiRuleVerification | null>(
@@ -151,8 +152,8 @@ export function ExamRuleEditorDrawer({
   }
 
   async function handleReset() {
-    if (!window.confirm(`Reset "${form.examName}" back to default catalog rules?`)) return;
     setResetting(true);
+    setConfirmReset(false);
     setProblem("");
     try {
       await api(`/api/admin/exams/rule-overrides/${encodeURIComponent(form.presetId)}`, { method: "DELETE" });
@@ -365,11 +366,21 @@ export function ExamRuleEditorDrawer({
           </label>
 
           <footer className="adm-modal-foot">
-            <div>
-              {isOverridden && (
-                <button type="button" className="secondary-button" disabled={resetting || saving} onClick={() => void handleReset()}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+              {isOverridden && !confirmReset && (
+                <button type="button" className="secondary-button" disabled={resetting || saving} onClick={() => setConfirmReset(true)}>
                   <RotateCcw size={14} /> {resetting ? "Resetting…" : "Reset default"}
                 </button>
+              )}
+              {isOverridden && confirmReset && (
+                <>
+                  <button type="button" className="primary-button" disabled={resetting || saving} onClick={() => void handleReset()}>
+                    Confirm reset
+                  </button>
+                  <button type="button" className="secondary-button" disabled={resetting || saving} onClick={() => setConfirmReset(false)}>
+                    Cancel
+                  </button>
+                </>
               )}
             </div>
             <div className="adm-modal-foot-right">

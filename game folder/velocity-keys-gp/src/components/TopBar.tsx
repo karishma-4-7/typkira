@@ -1,7 +1,6 @@
 import React from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { ActiveTab, GameState } from '../types/game';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
   gameState: GameState;
@@ -37,7 +36,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           }}
           className="font-display text-2xl font-extrabold tracking-tight text-white hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          Velocity Keys GP
+          Car Race
         </button>
 
         {/* Zone 2: Clean Single-Line Nav */}
@@ -86,15 +85,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </nav>
 
-        {/* Zone 3: Audio, Offline Install, Start/Exit */}
+        {/* Zone 3: Audio, Start/Exit */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <PWAInstallButton />
 
           <button
             type="button"
             onClick={onToggleMute}
-            aria-label={muted ? 'Unmute audio and voice' : 'Mute audio and voice'}
-            title={muted ? 'Unmute Audio & Voice' : 'Mute Audio & Voice'}
+            aria-label={muted ? 'Unmute game audio' : 'Mute game audio'}
+            title={muted ? 'Unmute Game Audio' : 'Mute Game Audio'}
             className="h-10 w-10 flex items-center justify-center rounded-lg border border-white/10 bg-[#141B27] text-slate-300 hover:text-white hover:border-white/25 transition-colors cursor-pointer"
           >
             {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}

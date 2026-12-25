@@ -903,3 +903,98 @@ html[data-theme="dark"] .tf-notify-preview.level-success { background: #103224; 
   .tf-charts-grid, .tf-podium-grid, .tf-lang-grid, .tf-level-grid, .tf-profile-form-grid { grid-template-columns: 1fr; }
 }
 
+/* Global compact BackButton (never stretches in CSS grids) */
+.app-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: max-content;
+  justify-self: start;
+  align-self: start;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: #5b51c9;
+  font: 700 12px "DM Sans", sans-serif;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.app-back-button:hover {
+  background: #f3f1ff;
+  border-color: #d6cffc;
+  color: #4639b6;
+}
+.app-back-button:focus-visible {
+  outline: 3px solid rgb(98 85 217 / 28%);
+  outline-offset: 2px;
+}
+html[data-theme="dark"] .app-back-button {
+  background: #171d2c;
+  border-color: #30374c;
+  color: #c7bfff;
+}
+html[data-theme="dark"] .app-back-button:hover {
+  background: #24223d;
+  border-color: #4d4580;
+  color: #fff;
+}
+
+.pwa-install-topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pwa-guide-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(15 18 32 / 55%);
+  backdrop-filter: blur(4px);
+}
+.pwa-guide-modal {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 440px);
+  padding: 22px;
+}
+.pwa-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pwa-guide-head h3 {
+  margin: 0;
+  font: 750 17px Manrope, sans-serif;
+  color: var(--ink);
+}
+.pwa-guide-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.pwa-guide-modal .primary-button {
+  justify-self: end;
+}
+@media (max-width: 640px) {
+  .pwa-install-topbar-btn span { display: none; }
+  .pwa-install-topbar-btn { padding: 6px 8px; }
+}
+

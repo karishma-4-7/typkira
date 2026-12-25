@@ -916,6 +916,15 @@ export function AccountSettingsPage() {
   const [feedbackMessage, setFeedbackMessage] = useState("");
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [pwMode, setPwMode] = useState<"change" | "forgot-request" | "forgot-reset">("change");
+  const [pwOtp, setPwOtp] = useState("");
+  const [pwResendWait, setPwResendWait] = useState(0);
+  const [pwProblem, setPwProblem] = useState("");
+  const [pwProblemCode, setPwProblemCode] = useState<string | null>(null);
+  const [pwMessage, setPwMessage] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [emailResetEnabled, setEmailResetEnabled] = useState<boolean | null>(null);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -943,8 +952,17 @@ export function AccountSettingsPage() {
     if (!userId) return;
     let alive = true;
     api<AccountData>("/api/account").then((result) => { if (alive) setAccount(result); }).catch((cause) => { if (alive) setProblem(cause instanceof Error ? cause.message : "Account data could not be loaded."); });
+    api<{ emailVerificationEnabled: boolean }>("/api/auth/config")
+      .then((config) => { if (alive) setEmailResetEnabled(Boolean(config.emailVerificationEnabled)); })
+      .catch(() => { if (alive) setEmailResetEnabled(false); });
     return () => { alive = false; };
   }, [userId]);
+
+  useEffect(() => {
+    if (pwResendWait <= 0) return;
+    const timer = window.setTimeout(() => setPwResendWait((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [pwResendWait]);
 
   async function handleAvatarUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -1045,13 +1063,101 @@ export function AccountSettingsPage() {
     finally { setBusy(false); }
   }
 
+  function clearPwNotices() {
+    setPwProblem("");
+    setPwProblemCode(null);
+    setPwMessage("");
+  }
+
+  function openForgotPasswordInAccount() {
+    clearPwNotices();
+    setOldPassword("");
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setPwOtp("");
+    setPwMode("forgot-request");
+  }
+
   async function changePassword(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setProblem(""); setMessage("");
+    event.preventDefault();
+    clearPwNotices();
+    if (newPassword.length < 8) {
+      setPwProblem("New password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPwProblem("New password and confirm password do not match.");
+      return;
+    }
+    setPwBusy(true);
     try {
       await api("/api/auth/password", { method: "POST", body: jsonBody({ oldPassword, newPassword }) });
-      setOldPassword(""); setNewPassword(""); setMessage("Password changed. Other signed-in sessions were closed.");
-    } catch (cause) { setProblem(cause instanceof Error ? cause.message : "Password could not be changed."); }
-    finally { setBusy(false); }
+      setOldPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setPwMessage("Password changed successfully. Other signed-in sessions were closed.");
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code) setPwProblemCode(cause.code);
+      setPwProblem(cause instanceof Error ? cause.message : "Incorrect current password or password could not be changed.");
+    } finally {
+      setPwBusy(false);
+    }
+  }
+
+  async function requestInAccountResetCode(event?: FormEvent, stayOnReset = false) {
+    event?.preventDefault();
+    if (!user?.email) return;
+    if (stayOnReset && pwResendWait > 0) return;
+    clearPwNotices();
+    setPwBusy(true);
+    try {
+      const result = await api<{ message: string; resendAfterSeconds?: number }>(
+        "/api/auth/forgot-password",
+        { method: "POST", body: jsonBody({ email: user.email }) },
+      );
+      setPwOtp("");
+      setPwResendWait(result.resendAfterSeconds ?? 60);
+      setPwMessage(stayOnReset ? `${result.message} Check your spam folder if it is missing.` : result.message);
+      if (!stayOnReset) setPwMode("forgot-reset");
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.retryAfterSeconds) setPwResendWait(cause.retryAfterSeconds);
+      setPwProblem(cause instanceof Error ? cause.message : "Could not send the reset code.");
+    } finally {
+      setPwBusy(false);
+    }
+  }
+
+  async function resetInAccountPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!user?.email) return;
+    clearPwNotices();
+    if (newPassword.length < 8) {
+      setPwProblem("New password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPwProblem("New password and confirm password do not match.");
+      return;
+    }
+    setPwBusy(true);
+    try {
+      const result = await api<{ user: PlatformUser }>(
+        "/api/auth/reset-password",
+        { method: "POST", body: jsonBody({ email: user.email, code: pwOtp, newPassword }) },
+      );
+      setUser(result.user);
+      setPwOtp("");
+      setOldPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setPwResendWait(0);
+      setPwMode("change");
+      setPwMessage("Password reset successfully. Other signed-in sessions were closed.");
+    } catch (cause) {
+      setPwProblem(cause instanceof Error ? cause.message : "Password reset failed. Check the 6-digit code and try again.");
+    } finally {
+      setPwBusy(false);
+    }
   }
 
   if (!user) return <AuthPage />;
@@ -1205,12 +1311,101 @@ export function AccountSettingsPage() {
 
         <div className="panel setting-panel account-setting-card">
           <div className="settings-icon"><LockKeyhole size={20} /></div>
-          <h3>Change password</h3>
-          <form className="account-form compact-form" onSubmit={changePassword}>
-            <PasswordField label="Current password" autoComplete="current-password" value={oldPassword} onChange={setOldPassword} />
-            <PasswordField label="New password" autoComplete="new-password" minLength={10} value={newPassword} onChange={setNewPassword} strength />
-            <button className="secondary-button" disabled={busy}>Update password</button>
-          </form>
+          <h3>{pwMode === "change" ? "Change password" : "Reset password via email"}</h3>
+          {pwMode === "change" && (
+            <form className="account-form compact-form" onSubmit={changePassword}>
+              <PasswordField label="Current password" autoComplete="current-password" value={oldPassword} onChange={setOldPassword} />
+              <div className="auth-form-row">
+                <button type="button" className="auth-inline-link" onClick={openForgotPasswordInAccount}>
+                  Forgot current password?
+                </button>
+              </div>
+              <PasswordField label="New password" autoComplete="new-password" minLength={8} value={newPassword} onChange={setNewPassword} strength />
+              <PasswordField label="Confirm new password" autoComplete="new-password" minLength={8} value={confirmNewPassword} onChange={setConfirmNewPassword} />
+              {pwProblem && (
+                <InlineNotice tone="error">
+                  {pwProblem}
+                </InlineNotice>
+              )}
+              {(pwProblemCode === "INCORRECT_CURRENT_PASSWORD" || pwProblem.toLowerCase().includes("incorrect")) && (
+                <p className="auth-step-note">
+                  Don&apos;t remember your current password?{" "}
+                  <button type="button" className="auth-inline-link" onClick={openForgotPasswordInAccount}>
+                    Forgot password? Reset via email code
+                  </button>
+                </p>
+              )}
+              {pwMessage && <InlineNotice tone="success">{pwMessage}</InlineNotice>}
+              <button className="secondary-button" disabled={pwBusy}>
+                {pwBusy ? "Updating…" : "Update password"}
+              </button>
+            </form>
+          )}
+          {pwMode === "forgot-request" && (
+            <form className="account-form compact-form" onSubmit={(event) => void requestInAccountResetCode(event, false)}>
+              <button
+                type="button"
+                className="auth-back-link"
+                onClick={() => { clearPwNotices(); setPwMode("change"); }}
+              >
+                <ArrowLeft size={14} /> Back to change password
+              </button>
+              <p className="auth-step-note">
+                We&apos;ll send a 6-digit reset code to <strong>{user.email}</strong> so you can set a new password without your old one.
+              </p>
+              {emailResetEnabled === false && (
+                <InlineNotice tone="warning">
+                  Email reset codes require RESEND_API_KEY (with EMAIL_FROM) or SMTP settings on the server.
+                </InlineNotice>
+              )}
+              {pwProblem && <InlineNotice tone="error">{pwProblem}</InlineNotice>}
+              {pwMessage && <InlineNotice tone="success">{pwMessage}</InlineNotice>}
+              <button className="secondary-button" disabled={pwBusy || emailResetEnabled !== true}>
+                {pwBusy ? "Sending code…" : "Send reset code"}
+              </button>
+            </form>
+          )}
+          {pwMode === "forgot-reset" && (
+            <form className="account-form compact-form" onSubmit={resetInAccountPassword}>
+              <button
+                type="button"
+                className="auth-back-link"
+                onClick={() => { clearPwNotices(); setPwMode("change"); }}
+              >
+                <ArrowLeft size={14} /> Back to change password
+              </button>
+              <p className="auth-step-note">
+                Enter the 6-digit code sent to <strong>{user.email}</strong> and choose a new password.
+              </p>
+              <label>
+                Reset code
+                <input
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  placeholder="6-digit code"
+                  value={pwOtp}
+                  onChange={(event) => setPwOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  required
+                />
+              </label>
+              <PasswordField label="New password" autoComplete="new-password" minLength={8} value={newPassword} onChange={setNewPassword} strength />
+              <PasswordField label="Confirm new password" autoComplete="new-password" minLength={8} value={confirmNewPassword} onChange={setConfirmNewPassword} />
+              {pwProblem && <InlineNotice tone="error">{pwProblem}</InlineNotice>}
+              {pwMessage && <InlineNotice tone="success">{pwMessage}</InlineNotice>}
+              <button className="secondary-button" disabled={pwBusy}>
+                {pwBusy ? "Resetting…" : "Set new password"}
+              </button>
+              <ResendCodeRow
+                busy={pwBusy}
+                waitSeconds={pwResendWait}
+                onResend={() => void requestInAccountResetCode(undefined, true)}
+                secondaryLabel="Cancel"
+                onSecondary={() => { clearPwNotices(); setPwOtp(""); setPwResendWait(0); setPwMode("change"); }}
+              />
+            </form>
+          )}
         </div>
 
         <div className="panel setting-panel account-setting-card">

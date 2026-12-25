@@ -1,9 +1,6 @@
-import { LanguageMode } from '../types/game';
-
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted: boolean = false;
-  private voiceEnabled: boolean = true;
   private engineOsc: OscillatorNode | null = null;
   private engineSubOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
@@ -35,51 +32,12 @@ class SoundEngine {
     this.muted = mute;
     if (mute) {
       this.stopEngine();
-      this.stopVoice();
     }
   }
 
   public toggleMute(): boolean {
     this.setMuted(!this.muted);
     return this.muted;
-  }
-
-  public isVoiceEnabled(): boolean {
-    return this.voiceEnabled;
-  }
-
-  public setVoiceEnabled(enabled: boolean): void {
-    this.voiceEnabled = enabled;
-    if (!enabled) {
-      this.stopVoice();
-    }
-  }
-
-  public stopVoice(): void {
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } catch {
-      // ignore speech synthesis errors
-    }
-  }
-
-  public speak(text: string, lang: LanguageMode = 'en'): void {
-    if (this.muted || !this.voiceEnabled) return;
-    try {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      const synth = window.speechSynthesis;
-      synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
-      utterance.rate = 1.08;
-      utterance.pitch = 1.0;
-      utterance.volume = 0.85;
-      synth.speak(utterance);
-    } catch {
-      // Offline fallback: Web Audio effects still play cleanly
-    }
   }
 
   public playKeystroke(combo: number): void {

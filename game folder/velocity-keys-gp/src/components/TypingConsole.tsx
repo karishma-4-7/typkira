@@ -78,6 +78,7 @@ export const TypingConsole: React.FC<TypingConsoleProps> = ({
   onTypeText,
 }) => {
   const hiddenInputRef = useRef<HTMLInputElement | null>(null);
+  const activeCharRef = useRef<HTMLSpanElement | null>(null);
   const composingRef = useRef<boolean>(false);
 
   const normalizedChars = useMemo(() => Array.from(passage.normalize('NFC')), [passage]);
@@ -87,8 +88,9 @@ export const TypingConsole: React.FC<TypingConsoleProps> = ({
 
   useEffect(() => {
     if (gameState === 'PLAYING' || gameState === 'COUNTDOWN') {
-      hiddenInputRef.current?.focus();
+      hiddenInputRef.current?.focus({ preventScroll: true });
     }
+    activeCharRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [gameState, typedIndex]);
 
   const handleContainerClick = () => {
@@ -140,7 +142,7 @@ export const TypingConsole: React.FC<TypingConsoleProps> = ({
   return (
     <section
       onClick={handleContainerClick}
-      className={`relative rounded-2xl border bg-[#121824] p-5 sm:p-7 transition-colors cursor-text ${
+      className={`relative rounded-2xl border bg-[#121824] p-3.5 sm:p-4 transition-colors cursor-text ${
         hasError
           ? 'border-rose-500/70 animate-shake-x'
           : gameState === 'PLAYING'
@@ -202,10 +204,10 @@ export const TypingConsole: React.FC<TypingConsoleProps> = ({
         </button>
       </div>
 
-      {/* Grapheme-Safe Passage Display (zero dotted-circle breaks in Hindi) */}
+      {/* Grapheme-Safe Auto-Scrolling Passage Display (zero dotted-circle breaks in Hindi) */}
       <div
-        className={`font-mono leading-relaxed tracking-wide select-none break-words ${
-          tierId === 'beginner' || language === 'hi' ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
+        className={`font-mono leading-relaxed tracking-wide select-none break-words max-h-[120px] sm:max-h-[145px] overflow-y-auto pr-1 ${
+          tierId === 'beginner' || language === 'hi' ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
         }`}
       >
         {graphemes.map((unit, idx) => {
@@ -213,17 +215,17 @@ export const TypingConsole: React.FC<TypingConsoleProps> = ({
           const isCurrent =
             typedIndex >= unit.startCodeIndex && typedIndex < unit.endCodeIndex;
 
-          let cls = 'text-slate-500';
+          let cls = 'text-slate-400';
           if (isCompleted) {
             cls = 'text-emerald-400';
           } else if (isCurrent) {
             cls = hasError
-              ? 'bg-rose-500/30 text-rose-200 border-b-2 border-rose-400 rounded-xs'
-              : 'bg-amber-400/20 text-white border-b-2 border-amber-400 rounded-xs';
+              ? 'bg-rose-500/35 text-rose-100 border-b-2 border-rose-400 rounded-xs'
+              : 'bg-amber-400/25 text-white border-b-2 border-amber-400 rounded-xs';
           }
 
           return (
-            <span key={idx} className={cls}>
+            <span key={idx} ref={isCurrent ? activeCharRef : undefined} className={cls}>
               {unit.text === ' ' && isCurrent ? '\u00A0' : unit.text}
             </span>
           );

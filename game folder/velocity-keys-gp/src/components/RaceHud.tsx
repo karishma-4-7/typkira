@@ -45,49 +45,49 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   const timeFormatted = `${mins}:${secs.toString().padStart(2, '0')}.${tenths}`;
 
   return (
-    <div className="rounded-xl bg-[#131924] border border-white/10 p-4 flex flex-wrap items-center justify-between gap-4">
-      <div className="flex flex-wrap items-center gap-5 sm:gap-7">
+    <div className="rounded-xl bg-[#131924] border border-white/10 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-4 sm:gap-6">
         <div>
-          <div className="text-[11px] text-slate-400">Position</div>
+          <div className="text-[10px] text-slate-400">Position</div>
           <div
-            className={`font-mono-tabular text-2xl font-extrabold ${
+            className={`font-mono-tabular text-lg sm:text-xl font-extrabold leading-tight ${
               playerRank === 1 ? 'text-emerald-400' : 'text-amber-400'
             }`}
           >
             {playerRank}
-            <span className="text-sm font-semibold">{rankSuffix}</span>
-            <span className="text-xs text-slate-500 font-normal"> / 4</span>
+            <span className="text-xs font-semibold">{rankSuffix}</span>
+            <span className="text-[11px] text-slate-500 font-normal"> / 4</span>
           </div>
         </div>
 
         <div>
-          <div className="text-[11px] text-slate-400">Real Speed · Bot Pace</div>
-          <div className="font-mono-tabular text-2xl font-extrabold text-white">
+          <div className="text-[10px] text-slate-400">Speed · Pace</div>
+          <div className="font-mono-tabular text-lg sm:text-xl font-extrabold leading-tight text-white">
             {wpm}{' '}
-            <span className="text-xs font-medium text-slate-400">
+            <span className="text-[11px] font-medium text-slate-400">
               / {targetWpm} WPM
             </span>
           </div>
         </div>
 
         <div>
-          <div className="text-[11px] text-slate-400">Race Timer</div>
-          <div className="font-mono-tabular text-2xl font-extrabold text-sky-400">
+          <div className="text-[10px] text-slate-400">Timer</div>
+          <div className="font-mono-tabular text-lg sm:text-xl font-extrabold leading-tight text-sky-400">
             {timeFormatted}
           </div>
         </div>
 
         <div>
-          <div className="text-[11px] text-slate-400">Accuracy</div>
-          <div className="font-mono-tabular text-2xl font-extrabold text-white">
+          <div className="text-[10px] text-slate-400">Accuracy</div>
+          <div className="font-mono-tabular text-lg sm:text-xl font-extrabold leading-tight text-white">
             {accuracy}
-            <span className="text-xs font-medium text-slate-400">%</span>
+            <span className="text-[11px] font-medium text-slate-400">%</span>
           </div>
         </div>
 
-        <div>
-          <div className="text-[11px] text-slate-400">Round · Score</div>
-          <div className="font-mono-tabular text-sm font-bold text-slate-200 mt-1">
+        <div className="hidden md:block">
+          <div className="text-[10px] text-slate-400">Round · Score</div>
+          <div className="font-mono-tabular text-xs font-bold text-slate-200 mt-0.5">
             {tierConfig.label} {isCustomRace ? 'Custom' : `R${roundNumber}`}
             <span className="text-slate-600 mx-1">·</span>
             {streak} streak

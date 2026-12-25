@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   Bell,
   BookOpen,
   ClipboardCheck,
@@ -14,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { api, jsonBody } from "../../api/client";
+import { EXAMS_CATALOG } from "../exams/archiveExamCatalog";
 import AdminExamCatalog from "./AdminExamCatalog";
 import AdminContentManager from "./AdminContentManager";
 import AdminArenaManager from "./AdminArenaManager";
@@ -50,6 +52,9 @@ export default function AdminPage() {
   const activeTab: AdminTab = !isSuperAdmin && tab !== "exams" && tab !== "content" ? "exams" : tab;
 
   const [summary, setSummary] = useState<AdminSummary | null>(null);
+  const [unverifiedExamsCount, setUnverifiedExamsCount] = useState<number>(EXAMS_CATALOG.length);
+  const [initialExamFilter, setInitialExamFilter] = useState<"all" | "unverified" | "needs-update">("all");
+  const [confirmUserAction, setConfirmUserAction] = useState<{ id: string; kind: "status" | "role" } | null>(null);
   const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [userSearch, setUserSearch] = useState("");
@@ -76,6 +81,19 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!userId || !hasAdminAccess) return;
+    let alive = true;
+    api<{ overrides?: Array<{ verificationStatus?: string; aiVerdict?: string | null }> }>("/api/admin/exams/rule-overrides")
+      .then((res) => {
+        if (!alive) return;
+        const verifiedCount = (res.overrides ?? []).filter((item) => item.verificationStatus === "verified" && item.aiVerdict !== "mismatch").length;
+        setUnverifiedExamsCount(Math.max(0, EXAMS_CATALOG.length - verifiedCount));
+      })
+      .catch(() => { /* keep full catalog count */ });
+    return () => { alive = false; };
+  }, [userId, hasAdminAccess, activeTab]);
+
+  useEffect(() => {
+    if (!userId || !hasAdminAccess) return;
     if (["exams", "content", "arena", "announcements"].includes(activeTab)) return;
     const timer = window.setTimeout(() => { void loadTab(activeTab); }, 0);
     return () => window.clearTimeout(timer);
@@ -93,7 +111,7 @@ export default function AdminPage() {
 
   async function changeUserStatus(item: AdminUser) {
     const status = item.status === "active" ? "suspended" : "active";
-    if (!window.confirm(`${status === "suspended" ? "Suspend" : "Restore"} ${item.email}?`)) return;
+    setConfirmUserAction(null);
     setBusy(true); setProblem("");
     try {
       await api(`/api/admin/users/${item.id}`, { method: "PATCH", body: jsonBody({ status }) });
@@ -106,7 +124,7 @@ export default function AdminPage() {
 
   async function changeUserRole(item: AdminUser) {
     const role = item.role === "admin" ? "user" : "admin";
-    if (!window.confirm(`${role === "admin" ? "Grant admin access to" : "Remove admin access from"} ${item.email}?`)) return;
+    setConfirmUserAction(null);
     setBusy(true); setProblem("");
     try {
       await api(`/api/admin/users/${item.id}/role`, { method: "PATCH", body: jsonBody({ role }) });
@@ -192,6 +210,25 @@ export default function AdminPage() {
 
       {activeTab === "overview" && summary && (
         <div className="adm-overview">
+          {unverifiedExamsCount > 0 && (
+            <div className="adm-panel" role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", borderLeft: "4px solid #d97706", background: "rgba(217, 119, 6, 0.08)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <AlertTriangle size={20} style={{ color: "#d97706", flexShrink: 0 }} />
+                <div>
+                  <strong>{unverifiedExamsCount} exam rule{unverifiedExamsCount === 1 ? "" : "s"} pending official verification</strong>
+                  <div className="adm-cell-sub">Review unverified exams manually or run official web checks once GEMINI_API_KEY is configured.</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => { setInitialExamFilter("unverified"); setTab("exams"); }}
+              >
+                Review unverified ({unverifiedExamsCount})
+              </button>
+            </div>
+          )}
+
           <div className="adm-kpi-grid">
             <KpiCard icon={<Users size={18} />} label="Total users" value={summary.users} />
             <KpiCard icon={<Activity size={18} />} label="Active today" value={summary.activeToday ?? 0} />
@@ -232,7 +269,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {activeTab === "exams" && <AdminExamCatalog />}
+      {activeTab === "exams" && <AdminExamCatalog initialStatusFilter={initialExamFilter} />}
       {activeTab === "content" && <AdminContentManager limitedAdmin={!isSuperAdmin} />}
       {activeTab === "arena" && <AdminArenaManager />}
       {activeTab === "announcements" && <AdminAnnouncements />}
@@ -267,14 +304,32 @@ export default function AdminPage() {
                       <td>
                         <div className="adm-row-actions">
                           {item.role !== "super_admin" && (
-                            <button type="button" className="adm-action-btn" disabled={busy || item.id === user.id} onClick={() => void changeUserStatus(item)}>
-                              {item.status === "active" ? "Suspend" : "Restore"}
-                            </button>
+                            confirmUserAction?.id === item.id && confirmUserAction.kind === "status" ? (
+                              <>
+                                <button type="button" className="adm-action-btn" disabled={busy || item.id === user.id} onClick={() => void changeUserStatus(item)}>
+                                  Confirm {item.status === "active" ? "suspend" : "restore"}
+                                </button>
+                                <button type="button" className="adm-action-btn" onClick={() => setConfirmUserAction(null)}>Cancel</button>
+                              </>
+                            ) : (
+                              <button type="button" className="adm-action-btn" disabled={busy || item.id === user.id} onClick={() => setConfirmUserAction({ id: item.id, kind: "status" })}>
+                                {item.status === "active" ? "Suspend" : "Restore"}
+                              </button>
+                            )
                           )}
                           {isSuperAdmin && item.role !== "super_admin" && (
-                            <button type="button" className="adm-action-btn" disabled={busy || item.id === user.id} onClick={() => void changeUserRole(item)}>
-                              {item.role === "admin" ? "Remove admin" : "Make admin"}
-                            </button>
+                            confirmUserAction?.id === item.id && confirmUserAction.kind === "role" ? (
+                              <>
+                                <button type="button" className="adm-action-btn" disabled={busy || item.id === user.id} onClick={() => void changeUserRole(item)}>
+                                  Confirm {item.role === "admin" ? "remove" : "grant"}
+                                </button>
+                                <button type="button" className="adm-action-btn" onClick={() => setConfirmUserAction(null)}>Cancel</button>
+                              </>
+                            ) : (
+                              <button type="button" className="adm-action-btn" disabled={busy || item.id === user.id} onClick={() => setConfirmUserAction({ id: item.id, kind: "role" })}>
+                                {item.role === "admin" ? "Remove admin" : "Make admin"}
+                              </button>
+                            )
                           )}
                         </div>
                       </td>

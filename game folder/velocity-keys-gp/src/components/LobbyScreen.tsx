@@ -120,7 +120,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             <div className="relative z-10 w-full p-6 sm:p-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
               <div className="space-y-3">
                 <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-white">
-                  Velocity Keys GP
+                  Car Race
                 </h1>
 
                 {/* Language Switch */}

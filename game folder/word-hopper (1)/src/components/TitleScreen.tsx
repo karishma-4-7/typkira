@@ -30,7 +30,6 @@ import {
 } from '../game/types';
 import { IslandInfoModal } from './IslandInfoModal';
 import { getLevelInfoDetails } from '../game/levelInfo';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleScreenProps {
   selectedLevelId: number;
@@ -229,7 +228,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <PWAInstallButton />
             <button
               type="button"
               onClick={onToggleMute}

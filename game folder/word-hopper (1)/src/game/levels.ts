@@ -1,5 +1,9 @@
 import { buildHindiLevelNodes, HINDI_LONG_TERM_BANK } from './hindiLevels';
 import {
+  getSharedSentences,
+  getSharedWords,
+} from '../../../../src/data/sharedWordLibrary';
+import {
   BranchOption,
   CustomDeck,
   LanguageMode,
@@ -62,18 +66,11 @@ const RAW_EXPEDITION_LEVELS: LevelDefinition[] = [
       if (lang === 'hi') {
         return buildHindiLevelNodes(1, tier, roundNumber, adaptiveFactor);
       }
-      const words = tierPick(
-        tier,
-        ['sand', 'wave', 'apple', 'palm', 'boat'],
-        ['harbor', 'island', 'orchard', 'lantern', 'anchor'],
-        ['adventure', 'discovery', 'sunshine', 'horizon', 'treasure']
-      );
-      const sentence = tierPick(
-        tier,
-        'walk across the warm bridge',
-        'Cross the sunny water to reach the next shore.',
-        'Keep a steady pace as you cross the wooden bridge.'
-      );
+      const diffMap = tier === 'beginner' ? (['easy'] as const) : tier === 'intermediate' ? (['medium'] as const) : (['hard', 'medium'] as const);
+      const wordPool = [...getSharedWords({ language: 'english', difficulties: [...diffMap] })].sort(() => Math.random() - 0.5);
+      const words = wordPool.slice(0, 5).map((entry) => entry.text);
+      const sentPool = [...getSharedSentences({ language: 'english', difficulties: [...diffMap] })].sort(() => Math.random() - 0.5);
+      const sentence = sentPool[0]?.text || 'Cross the sunny water to reach the next shore.';
       return [
         makeNode('l1-start', 'start', ''),
         makeNode('l1-w1', 'word', words[0]),
@@ -1136,6 +1133,45 @@ const LONG_TERM_BANK: Record<
     ],
   },
 };
+
+function mergeUniqueStrings(primary: string[], extra: string[]): string[] {
+  const seen = new Set(primary.map((item) => item.trim().toLowerCase()));
+  const out = [...primary];
+  for (const raw of extra) {
+    const cleaned = raw.trim();
+    const key = cleaned.toLowerCase();
+    if (!cleaned || seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+// Automatically pull fresh words & sentences from Typkira's single centralized library
+LONG_TERM_BANK.beginner.words = mergeUniqueStrings(
+  LONG_TERM_BANK.beginner.words,
+  getSharedWords({ language: 'english', difficulties: ['easy'] }).map((w) => w.text)
+);
+LONG_TERM_BANK.beginner.sentences = mergeUniqueStrings(
+  LONG_TERM_BANK.beginner.sentences,
+  getSharedSentences({ language: 'english', difficulties: ['easy'] }).map((s) => s.text)
+);
+LONG_TERM_BANK.intermediate.words = mergeUniqueStrings(
+  LONG_TERM_BANK.intermediate.words,
+  getSharedWords({ language: 'english', difficulties: ['medium'] }).map((w) => w.text)
+);
+LONG_TERM_BANK.intermediate.sentences = mergeUniqueStrings(
+  LONG_TERM_BANK.intermediate.sentences,
+  getSharedSentences({ language: 'english', difficulties: ['medium'] }).map((s) => s.text)
+);
+LONG_TERM_BANK.advanced.words = mergeUniqueStrings(
+  LONG_TERM_BANK.advanced.words,
+  getSharedWords({ language: 'english', difficulties: ['hard', 'expert'] }).map((w) => w.text)
+);
+LONG_TERM_BANK.advanced.sentences = mergeUniqueStrings(
+  LONG_TERM_BANK.advanced.sentences,
+  getSharedSentences({ language: 'english', difficulties: ['hard', 'expert'] }).map((s) => s.text)
+);
 
 function hashSeed(input: string): number {
   let h = 2166136261;

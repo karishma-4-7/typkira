@@ -2,7 +2,6 @@ import React from 'react';
 import { ArrowRight, BarChart3, BookOpen, Keyboard, Play, RotateCcw } from 'lucide-react';
 import { getStageConfig } from '../data/wordBank';
 import { GamePhase, GameSettings, HudSnapshot } from '../types/game';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface GameModalsProps {
   phase: GamePhase;
@@ -103,7 +102,6 @@ export const GameModals: React.FC<GameModalsProps> = ({
                 <BarChart3 className="h-3.5 w-3.5" />
                 <span>Progress</span>
               </button>
-              <PWAInstallButton compact />
             </div>
 
             <div className="flex flex-wrap items-center gap-3">

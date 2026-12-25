@@ -52,7 +52,7 @@ export default function App() {
   const [passage, setPassage] = useState<string>('');
   const [typedIndex, setTypedIndex] = useState<number>(0);
   const [hasError, setHasError] = useState<boolean>(false);
-  const [showKeyGuide, setShowKeyGuide] = useState<boolean>(true);
+  const [showKeyGuide, setShowKeyGuide] = useState<boolean>(false);
   const [countdownStep, setCountdownStep] = useState<number>(3);
 
   const [racers, setRacers] = useState<RacerProgress[]>([]);
@@ -201,7 +201,7 @@ export default function App() {
       if (resetSession) {
         setRoundResults([]);
         setCupPoints(0);
-        setShowKeyGuide(tier.showKeyboardGuideDefault || effectiveLang === 'hi');
+        setShowKeyGuide(false);
       }
 
       activeLanguageRef.current = effectiveLang;
@@ -240,12 +240,6 @@ export default function App() {
       gameStateRef.current = 'COUNTDOWN';
 
       soundEngine.playCountdownTick(false);
-      soundEngine.speak(
-        effectiveLang === 'hi'
-          ? `राउंड ${roundNum}. तैयार हो जाइए`
-          : `Round ${roundNum}. Target ${finalRound.targetWpm} words per minute. Ready!`,
-        effectiveLang
-      );
 
       const t1 = window.setTimeout(() => {
         setCountdownStep(2);
@@ -260,7 +254,6 @@ export default function App() {
       const t3 = window.setTimeout(() => {
         setCountdownStep(0);
         soundEngine.playCountdownTick(true);
-        soundEngine.speak(effectiveLang === 'hi' ? 'शुरू!' : 'Go!', effectiveLang);
         const now = performance.now();
         raceStartPerfRef.current = now;
         lastFramePerfRef.current = now;
@@ -445,16 +438,6 @@ export default function App() {
         };
 
         soundEngine.playFinishFanfare(finalRank === 1);
-        soundEngine.speak(
-          effectiveLang === 'hi'
-            ? finalRank === 1
-              ? `शानदार! राउंड ${roundCfg.roundNumber} में पहला स्थान!`
-              : `राउंड ${roundCfg.roundNumber} पूरा हुआ!`
-            : finalRank === 1
-            ? `First place in round ${roundCfg.roundNumber}!`
-            : `Finished position ${finalRank}.`,
-          effectiveLang
-        );
 
         const nextResults = [...roundResults, result];
         const nextCupTotal = cupPoints + earned;
@@ -523,10 +506,6 @@ export default function App() {
             nitroCountRef.current += 1;
             setNitroActive(true);
             soundEngine.playNitro();
-            soundEngine.speak(
-              activeLanguageRef.current === 'hi' ? 'नाइट्रो बूस्ट!' : 'Nitro boost!',
-              activeLanguageRef.current
-            );
           }
         } else {
           const nitroShieldActive = now < nitroUntilPerfRef.current;
@@ -564,7 +543,6 @@ export default function App() {
 
   const handleReturnToGarage = () => {
     clearAllTimers();
-    soundEngine.stopVoice();
     if (roundResults.length > 0 && !activeCustomTrack) {
       persistSessionRecord(roundResults, cupPoints);
     }
@@ -615,7 +593,6 @@ export default function App() {
           selectedTier={selectedTier}
           onSelectTier={(tier) => {
             setSelectedTier(tier);
-            setShowKeyGuide(SKILL_TIERS[tier].showKeyboardGuideDefault || language === 'hi');
           }}
           selectedCarId={selectedCarId}
           onSelectCarId={setSelectedCarId}
@@ -661,7 +638,7 @@ export default function App() {
           onClearRecords={() => setRecords(clearPersonalRecords())}
         />
       ) : (
-        <main className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5 flex-1">
+        <main className="max-w-[1200px] w-full mx-auto px-3 sm:px-5 py-2.5 sm:py-3.5 space-y-2.5 sm:space-y-3 flex-1 overflow-y-auto">
           <RaceHud
             tierConfig={tierConfig}
             roundNumber={currentRoundNumber}

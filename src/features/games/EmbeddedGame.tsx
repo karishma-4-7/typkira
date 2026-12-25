@@ -25,14 +25,16 @@ const GAME_BASE_STYLES = `
     max-width: 100%;
     height: 100dvh;
     min-height: 100dvh;
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
     border-radius: 0;
     background: #0b1020;
     color: #f8fafc;
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   :host, :host * { box-sizing: border-box; }
-  #root { width: 100%; height: 100%; min-height: inherit; }
+  #root { width: 100%; min-height: 100dvh; }
 `;
 
 function eventSuffix(value: string): string {
@@ -54,6 +56,16 @@ export default function EmbeddedGame({
 }: EmbeddedGameProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const initialProgressRef = useRef(progress);
+  const onProgressRef = useRef(onProgress);
+  const readSnapshotRef = useRef(readSnapshot);
+
+  useEffect(() => {
+    onProgressRef.current = onProgress;
+  }, [onProgress]);
+
+  useEffect(() => {
+    readSnapshotRef.current = readSnapshot;
+  }, [readSnapshot]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -70,6 +82,7 @@ export default function EmbeddedGame({
 
     const gameRoot: Root = createRoot(mount);
     gameRoot.render(createElement(Game));
+    let unmounted = false;
 
     let previousSnapshot: LocalGameSnapshot = {
       currentLevel: initialProgressRef.current.currentLevel,
@@ -79,9 +92,10 @@ export default function EmbeddedGame({
     let previousSignature = "";
 
     const syncProgress = () => {
+      if (unmounted) return;
       let snapshot: LocalGameSnapshot;
       try {
-        snapshot = readSnapshot();
+        snapshot = readSnapshotRef.current();
       } catch {
         return;
       }
@@ -98,7 +112,7 @@ export default function EmbeddedGame({
       previousSignature = signature;
       const levelsCompleted = Math.max(0, safeSnapshot.highestLevel - previous.highestLevel);
       const scoreImproved = safeSnapshot.bestScore > previous.bestScore;
-      onProgress({
+      onProgressRef.current({
         eventId: `${gameId}-${eventSuffix(signature)}`,
         currentLevel: safeSnapshot.currentLevel,
         completedLevel:
@@ -118,15 +132,23 @@ export default function EmbeddedGame({
     window.addEventListener("storage", handleStorage);
 
     return () => {
+      if (unmounted) return;
+      unmounted = true;
       window.clearInterval(timer);
       window.removeEventListener("storage", handleStorage);
-      gameRoot.unmount();
-      shadow.replaceChildren();
+      // Defer nested root unmount until after React finishes the current render/commit.
+      window.setTimeout(() => {
+        try {
+          gameRoot.unmount();
+        } finally {
+          if (style.parentNode === shadow) style.remove();
+          if (mount.parentNode === shadow) mount.remove();
+        }
+      }, 0);
     };
   // Platform progress is updated as the embedded game writes local saves.
-  // Re-running this effect on every progress change would unmount the game
-  // root and reset a live round. The initial snapshot is only used once.
-  }, [gameId, Game, css, onProgress, readSnapshot]);
+  // Keeping callbacks in refs prevents re-mounting or resetting a live round.
+  }, [gameId, Game, css]);
 
   return (
     <div

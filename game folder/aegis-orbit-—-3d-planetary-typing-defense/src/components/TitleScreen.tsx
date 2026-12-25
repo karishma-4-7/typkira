@@ -1,7 +1,6 @@
 import React from 'react';
 import { BarChart3, BookOpen, Keyboard, Play, Volume2, VolumeX } from 'lucide-react';
 import { GameSettings, LanguageMode } from '../types/game';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleScreenProps {
   settings: GameSettings;
@@ -28,9 +27,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 }) => {
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-center p-4 sm:p-6">
-      {/* Top-right compact Install, High Score & Audio */}
+      {/* Top-right High Score & Audio */}
       <div className="pointer-events-auto fixed right-4 top-4 flex items-center gap-3 sm:right-6 sm:top-5">
-        <PWAInstallButton compact />
         <div className="text-right text-xs tabular-nums">
           <div className="text-slate-400">Best Score</div>
           <div className="font-mono-typing font-bold text-amber-300">
@@ -51,7 +49,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <div className="pointer-events-auto w-full max-w-lg rounded-2xl border border-slate-800 bg-[#0a0f1a]/95 p-6 shadow-2xl sm:p-8">
         <div className="text-center">
           <h1 className="font-display text-3xl font-bold tracking-wider text-white sm:text-4xl">
-            AEGIS ORBIT
+            SPACE DEFENSE
           </h1>
           <p className="mt-1.5 text-sm text-slate-300">
             Endless planetary defense typing. Difficulty rises each wave—spare green allied ships.

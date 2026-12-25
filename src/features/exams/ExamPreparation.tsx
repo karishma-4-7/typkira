@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Download, GraduationCap, RotateCcw, ShieldCheck } from "lucide-react";
 import { api, jsonBody } from "../../api/client";
 import { useAppStore } from "../../app/store";
 import { enqueueAccountSyncOperation } from "../../app/offlineSyncQueue";
 import { useAuth } from "../account/useAuth";
 import { AuthGate } from "../../components/AuthGate";
+import { navigateBackOrFallback } from "../../components/backNavigation";
 import { analyzeTyping, calculateGrossWpm, calculateWpm, splitCharacters } from "../typing/engine/typingEngine";
 import { saveTypingSession } from "../typing/history/typingHistory";
 import { EXAMS_CATALOG } from "./archiveExamCatalog";
@@ -51,6 +52,7 @@ function backspaceBoundary(text: string, caret: number, allowedWords: number): n
 
 export default function ExamPreparation() {
   const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialArchivePreset = EXAMS_CATALOG.find((preset) => preset.id === searchParams.get("preset"));
   const initialVerifiedPreset = SSC_CHSL_2026_PRESETS.find((preset) => preset.id === searchParams.get("verified"));
@@ -65,10 +67,14 @@ export default function ExamPreparation() {
   const [examName, setExamName] = useState(initialExamName);
   const [targetSpeed, setTargetSpeed] = useState(initialArchivePreset ? (initialLanguage === "english" ? initialArchivePreset.targetSpeedWpm : (initialArchivePreset.hindiTargetWpm ?? initialArchivePreset.targetSpeedWpm)) : initialVerifiedPreset?.targetSpeed ?? 35);
   const [durationSeconds, setDurationSeconds] = useState(initialArchivePreset ? initialArchivePreset.durationMinutes * 60 : initialVerifiedPreset?.durationSeconds ?? 600);
+  const [minAccuracyPercent, setMinAccuracyPercent] = useState<number | null>(initialArchivePreset?.minAccuracyPercent ?? null);
+  const [targetKeystrokes, setTargetKeystrokes] = useState<number | null>(initialArchivePreset?.targetKeystrokes ?? null);
+  const [wordHighlightAllowed, setWordHighlightAllowed] = useState<boolean>(initialArchivePreset ? Boolean(initialArchivePreset.wordHighlightAllowed) : true);
+  const [errorRuleLabel, setErrorRuleLabel] = useState<string>(initialArchivePreset?.errorRuleLabel ?? "");
   const [backspaceRule, setBackspaceRule] = useState<ExamBackspaceRule | "">(initialArchivePreset?.backspacePolicy === "Disabled" ? "disabled" : initialArchivePreset?.backspacePolicy === "Limited (Counted)" ? "current-word" : "allowed");
-  const [deleteRule, setDeleteRule] = useState<InputRule>("allowed");
-  const [arrowRule, setArrowRule] = useState<InputRule>("allowed");
-  const [pasteRule, setPasteRule] = useState<InputRule>("allowed");
+  const [deleteRule, setDeleteRule] = useState<InputRule>(initialArchivePreset?.backspacePolicy === "Disabled" ? "blocked" : "allowed");
+  const [arrowRule, setArrowRule] = useState<InputRule>(initialArchivePreset?.backspacePolicy === "Disabled" ? "blocked" : "allowed");
+  const [pasteRule, setPasteRule] = useState<InputRule>(shouldAutoStart ? "blocked" : "allowed");
   const [enterRule, setEnterRule] = useState<InputRule>("allowed");
   const [examCategory, setExamCategory] = useState<ExamPassageCategory>(initialCategory);
   const [passageBank, setPassageBank] = useState<ExamPracticePassage[]>(passageSeedBank as ExamPracticePassage[]);
@@ -105,7 +111,7 @@ export default function ExamPreparation() {
   useEffect(() => {
     if (!examKind || examKind === "custom") return;
     let alive = true;
-    api<{ overrides?: Array<{ presetId: string; examName: string; targetSpeedWpm: number; hindiTargetWpm: number | null; durationMinutes: number; backspacePolicy: string }> }>("/api/exams/rule-overrides")
+    api<{ overrides?: Array<{ presetId: string; examName: string; targetSpeedWpm: number; hindiTargetWpm: number | null; durationMinutes: number; targetKeystrokes?: number | null; minAccuracyPercent?: number | null; backspacePolicy: string; wordHighlightAllowed?: boolean; errorRuleLabel?: string }> }>("/api/exams/rule-overrides")
       .then((res) => {
         if (!alive || !Array.isArray(res?.overrides)) return;
         const match = res.overrides.find((item) => item.presetId === examKind);
@@ -113,7 +119,16 @@ export default function ExamPreparation() {
         setExamName(match.examName);
         setTargetSpeed(language === "hindi" ? (match.hindiTargetWpm ?? match.targetSpeedWpm) : match.targetSpeedWpm);
         setDurationSeconds(match.durationMinutes * 60);
-        setBackspaceRule(match.backspacePolicy === "Disabled" ? "disabled" : match.backspacePolicy === "Limited (Counted)" ? "current-word" : "allowed");
+        if (typeof match.minAccuracyPercent === "number") setMinAccuracyPercent(match.minAccuracyPercent);
+        if (typeof match.targetKeystrokes === "number") setTargetKeystrokes(match.targetKeystrokes);
+        if (typeof match.wordHighlightAllowed === "boolean") setWordHighlightAllowed(match.wordHighlightAllowed);
+        if (typeof match.errorRuleLabel === "string" && match.errorRuleLabel.trim()) setErrorRuleLabel(match.errorRuleLabel);
+        const bsRule: ExamBackspaceRule = match.backspacePolicy === "Disabled" ? "disabled" : match.backspacePolicy === "Limited (Counted)" ? "current-word" : "allowed";
+        setBackspaceRule(bsRule);
+        if (bsRule === "disabled") {
+          setDeleteRule("blocked");
+          setArrowRule("blocked");
+        }
       })
       .catch(() => { /* fall back to catalog defaults */ });
     return () => { alive = false; };
@@ -371,6 +386,10 @@ export default function ExamPreparation() {
       setLanguage(preset.language);
       setExamCategory(inferExamPassageCategory(preset.name));
       setSelectedPassageId("");
+      setMinAccuracyPercent(null);
+      setTargetKeystrokes(null);
+      setWordHighlightAllowed(true);
+      setErrorRuleLabel("");
     } else if (archivePreset) {
       const nextLanguage: ExamLanguage = archivePreset.defaultLayout === "english" ? "english" : "hindi";
       setExamName(archivePreset.name);
@@ -379,19 +398,37 @@ export default function ExamPreparation() {
       setLanguage(nextLanguage);
       setExamCategory(inferExamPassageCategory(archivePreset.name));
       setSelectedPassageId("");
-      setBackspaceRule(archivePreset.backspacePolicy === "Disabled" ? "disabled" : archivePreset.backspacePolicy === "Limited (Counted)" ? "current-word" : "allowed");
+      setMinAccuracyPercent(archivePreset.minAccuracyPercent ?? null);
+      setTargetKeystrokes(archivePreset.targetKeystrokes ?? null);
+      setWordHighlightAllowed(Boolean(archivePreset.wordHighlightAllowed));
+      setErrorRuleLabel(archivePreset.errorRuleLabel || "");
+      const bsRule: ExamBackspaceRule = archivePreset.backspacePolicy === "Disabled" ? "disabled" : archivePreset.backspacePolicy === "Limited (Counted)" ? "current-word" : "allowed";
+      setBackspaceRule(bsRule);
+      if (bsRule === "disabled") {
+        setDeleteRule("blocked");
+        setArrowRule("blocked");
+      }
+      setPasteRule("blocked");
     } else if (group) {
       setExamName(group.name);
       setDurationSeconds(600);
       setTargetSpeed(30);
       setExamCategory(inferExamPassageCategory(group.name));
       setSelectedPassageId("");
+      setMinAccuracyPercent(null);
+      setTargetKeystrokes(null);
+      setWordHighlightAllowed(true);
+      setErrorRuleLabel("");
     } else {
       setExamName("My target exam");
       setDurationSeconds(600);
       setTargetSpeed(30);
       setExamCategory("SSC & Central");
       setSelectedPassageId("");
+      setMinAccuracyPercent(null);
+      setTargetKeystrokes(null);
+      setWordHighlightAllowed(true);
+      setErrorRuleLabel("");
     }
   };
 
@@ -743,9 +780,32 @@ export default function ExamPreparation() {
       {screen === "test" && Boolean(user) && (
         <>
           <div className="exam-live-toolbar">
-            <button type="button" className="exam-back-button" onClick={() => setScreen("setup")}><ArrowLeft size={16} /> Change settings</button>
-            <div className="exam-live-details"><span>{examName}</span><span>{language === "english" ? "English" : "हिंदी"}</span><span>Backspace: {backspaceRule ? backspaceRuleLabel(backspaceRule) : "unset"}</span></div>
+            <button
+              type="button"
+              className="exam-back-button"
+              onClick={() => {
+                if (shouldAutoStart) navigateBackOrFallback(navigate, "/exams");
+                else setScreen("setup");
+              }}
+            >
+              <ArrowLeft size={16} /> {shouldAutoStart ? "Back" : "Change settings"}
+            </button>
+            <div className="exam-live-details">
+              <span>{examName}</span>
+              <span>{language === "english" ? "English" : "हिंदी"}</span>
+              <span>Backspace: {backspaceRule ? backspaceRuleLabel(backspaceRule) : "Allowed"}</span>
+              <span>Highlight: {wordHighlightAllowed ? "On" : "Off (exam rule)"}</span>
+              {minAccuracyPercent !== null && <span>Min accuracy: {minAccuracyPercent}%</span>}
+              {targetKeystrokes !== null && <span>Target: {targetKeystrokes.toLocaleString("en-IN")} keystrokes</span>}
+              <span>Paste: {pasteRule === "allowed" ? "Allowed" : "Blocked"}</span>
+            </div>
           </div>
+          {errorRuleLabel && (
+            <div className="exam-rule-summary" role="note" style={{ marginTop: 0 }}>
+              <ShieldCheck size={16} />
+              <span><strong>Enforced rule:</strong> {errorRuleLabel}</span>
+            </div>
+          )}
           <section className="exam-live-stats" aria-live="polite">
             <div><span>TIME LEFT</span><strong>{formatTime(remaining)}</strong></div>
             <div><span>CHARACTERS</span><strong>{analysis.totalTypedCharacters}</strong></div>
@@ -762,6 +822,7 @@ export default function ExamPreparation() {
               {splitCharacters(passage).map((character, index) => {
                 let state = "pending";
                 if (finished && index < actual.length) state = actual[index] === character ? "correct" : "incorrect";
+                else if (!finished && wordHighlightAllowed && index < actual.length) state = actual[index] === character ? "correct" : "incorrect";
                 else if (!finished && index === actual.length) state = "current";
                 return <span key={`${index}-${character}`} className={`exam-passage-character ${state}`}>{character === " " ? "\u00a0" : character}</span>;
               })}
@@ -824,13 +885,17 @@ export default function ExamPreparation() {
         <section className="panel exam-result-panel" role="status">
           <div className="exam-result-icon"><GraduationCap size={28} /></div>
           <div className="panel-title">PRACTICE RESULT · {examName}</div>
-          <h2>{displayedSpeed >= targetSpeed ? "Practice speed target reached" : "Keep practising toward your target"}</h2>
-          <p>This is a practice estimate from this passage and the selected settings. It is not an official pass or qualification decision.</p>
+          <h2>
+            {displayedSpeed >= targetSpeed && (minAccuracyPercent === null || analysis.accuracy >= minAccuracyPercent)
+              ? "Practice speed & accuracy target reached"
+              : "Keep practising toward your target"}
+          </h2>
+          <p>This is a practice estimate from this passage and the enforced exam settings. It is not an official pass or qualification decision.</p>
           <div className="exam-result-stats">
             <div><strong>{netWpm}</strong><span>Net WPM</span></div>
             <div><strong>{correctKdph.toLocaleString("en-IN")}</strong><span>Correct KDPH estimate</span></div>
             <div><strong>{grossWpm}</strong><span>Gross WPM</span></div>
-            <div><strong>{analysis.accuracy}%</strong><span>Character accuracy</span></div>
+            <div><strong>{analysis.accuracy}%</strong><span>Character accuracy{minAccuracyPercent !== null ? ` (min ${minAccuracyPercent}%)` : ""}</span></div>
             <div><strong>{analysis.incorrectCharacters}</strong><span>Character errors</span></div>
             <div><strong>{backspaceCount}</strong><span>Backspace presses</span></div>
             <div><strong>{formatTime(Math.floor(elapsedSeconds))}</strong><span>Time used</span></div>
@@ -848,7 +913,16 @@ export default function ExamPreparation() {
           <div className="exam-result-actions">
             <button type="button" className="secondary-button" onClick={() => window.print()}><Download size={15} /> Save as PDF</button>
             <button type="button" className="primary-button" onClick={resetTest}><RotateCcw size={15} /> Retry this passage</button>
-            <button type="button" className="secondary-button" onClick={() => setScreen("setup")}><ArrowLeft size={15} /> Back to settings</button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                if (shouldAutoStart) navigateBackOrFallback(navigate, "/exams");
+                else setScreen("setup");
+              }}
+            >
+              <ArrowLeft size={15} /> {shouldAutoStart ? "Back" : "Back to settings"}
+            </button>
           </div>
         </section>
       )}

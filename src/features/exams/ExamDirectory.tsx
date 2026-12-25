@@ -174,19 +174,39 @@ export default function ExamDirectory() {
     backspacePolicy?: string;
     errorRuleLabel?: string;
     verificationStatus?: string;
-  }>>({});
+  }>>(() => {
+    try {
+      const raw = window.localStorage.getItem("typkira_cached_rule_overrides_v1");
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
 
   useEffect(() => {
     let alive = true;
-    api<{ overrides?: Array<{ presetId: string; examName: string; targetSpeedWpm: number; hindiTargetWpm: number | null; durationMinutes: number; minAccuracyPercent: number | null; backspacePolicy: string; errorRuleLabel: string; verificationStatus: string }> }>("/api/exams/rule-overrides")
-      .then((res) => {
-        if (!alive || !Array.isArray(res?.overrides)) return;
-        const map: Record<string, (typeof res.overrides)[number]> = {};
-        for (const item of res.overrides) map[item.presetId] = item;
-        setRuleOverrides(map);
-      })
-      .catch(() => { /* fallback to built-in defaults */ });
-    return () => { alive = false; };
+    const loadOverrides = () => {
+      if (!navigator.onLine) return;
+      api<{ overrides?: Array<{ presetId: string; examName: string; targetSpeedWpm: number; hindiTargetWpm: number | null; durationMinutes: number; minAccuracyPercent: number | null; backspacePolicy: string; errorRuleLabel: string; verificationStatus: string }> }>("/api/exams/rule-overrides")
+        .then((res) => {
+          if (!alive || !Array.isArray(res?.overrides)) return;
+          const map: Record<string, (typeof res.overrides)[number]> = {};
+          for (const item of res.overrides) map[item.presetId] = item;
+          setRuleOverrides(map);
+          try {
+            window.localStorage.setItem("typkira_cached_rule_overrides_v1", JSON.stringify(map));
+          } catch { /* ignore storage quota */ }
+        })
+        .catch(() => { /* keep last online cached overrides */ });
+    };
+    loadOverrides();
+    window.addEventListener("online", loadOverrides);
+    return () => {
+      alive = false;
+      window.removeEventListener("online", loadOverrides);
+    };
   }, []);
 
   useEffect(() => {
@@ -409,18 +429,32 @@ export default function ExamDirectory() {
           const languageLabel = exam.supportedLayouts
             .map((layout) => layout === "english" ? "English" : layout === "mangal-inscript" ? "Mangal" : "Kruti Dev")
             .join(" / ");
+          const isCheckedVerified = override?.verificationStatus === "verified" || [
+            "ssc-chsl",
+            "ssc-cgl",
+            "rrb-ntpc",
+            "up-police-si-asi",
+            "up-police-co",
+            "ahc-ro-aro",
+            "mp-cpct",
+          ].includes(exam.id);
           return (
             <article className="exam-profile-card practice-preset-card" key={exam.id}>
               <div className="exam-profile-card-top">
                 <span className="exam-profile-category">{exam.category} · {inferredState}</span>
-                <button
-                  type="button"
-                  className={visibleBookmarkIds.includes(exam.id) ? "practice-bookmark saved" : "practice-bookmark"}
-                  aria-label={visibleBookmarkIds.includes(exam.id) ? `Remove ${exam.shortName} from saved` : `Save ${exam.shortName}`}
-                  onClick={() => void toggleBookmark(exam.id)}
-                >
-                  {visibleBookmarkIds.includes(exam.id) ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
-                </button>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <span className={isCheckedVerified ? "exam-verification verified" : "exam-verification pending"}>
+                    {isCheckedVerified ? <><ShieldCheck size={13} /> Verified</> : "Standard"}
+                  </span>
+                  <button
+                    type="button"
+                    className={visibleBookmarkIds.includes(exam.id) ? "practice-bookmark saved" : "practice-bookmark"}
+                    aria-label={visibleBookmarkIds.includes(exam.id) ? `Remove ${exam.shortName} from saved` : `Save ${exam.shortName}`}
+                    onClick={() => void toggleBookmark(exam.id)}
+                  >
+                    {visibleBookmarkIds.includes(exam.id) ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
+                  </button>
+                </div>
               </div>
               <h2>{displayName}</h2>
               <div className="exam-profile-post">{exam.conductingBody}</div>

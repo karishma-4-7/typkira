@@ -9,12 +9,13 @@ lerna-debug.log*
 
 node_modules
 dist
+dev-dist
 dist-ssr
 *.local
 .env
 .env.*
 !.env.example
-data/
+/data/
 *.sqlite
 *.sqlite-*
 *.db

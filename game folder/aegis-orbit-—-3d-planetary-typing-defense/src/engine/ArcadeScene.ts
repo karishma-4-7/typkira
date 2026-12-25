@@ -254,7 +254,7 @@ export class ArcadeScene {
           extraStaggerY = Math.max(extraStaggerY, 115 - existing.y);
         }
       }
-      y = -24 - Math.min(130, extraStaggerY);
+      y = 8 - Math.min(48, extraStaggerY);
 
       // Wide gentle convergence so incoming planes maintain generous horizontal spacing
       targetX = this.width * 0.5 + (x - this.width * 0.5) * 0.88;

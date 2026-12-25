@@ -2,7 +2,7 @@ import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { connect as connectTls } from "node:tls";
 import { fileURLToPath } from "node:url";
@@ -1837,11 +1837,16 @@ app.get("/api/auth/me", (req, res) => {
   res.json({ user: publicUser(user) });
 });
 
-app.post("/api/auth/password", loadUser, async (req, res) => {
+app.post("/api/auth/password", authLimiter, loadUser, async (req, res) => {
   const oldPassword = typeof req.body?.oldPassword === "string" ? req.body.oldPassword : "";
   const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
-  if (!await verifyPassword(oldPassword, user.password_salt, user.password_hash)) return error(res, 400, "Current password is incorrect.");
+  if (!await verifyPassword(oldPassword, user.password_salt, user.password_hash)) {
+    return res.status(400).json({
+      error: "Incorrect current password. Please try again or use Forgot password.",
+      code: "INCORRECT_CURRENT_PASSWORD",
+    });
+  }
   if (newPassword.length < 8 || newPassword.length > 128) return error(res, 400, "New password must be 8 to 128 characters.");
   const { salt, hash } = await hashPassword(newPassword);
   db.prepare("UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?").run(salt, hash, user.id);
@@ -3209,33 +3214,180 @@ app.get(["/api/admin/audit", "/api/admin/audit-logs"], loadUser, requireSuperAdm
   res.json({ events: rows });
 });
 
+const MAX_ARENA_ROOMS = 200;
+const MAX_PARTICIPANTS_PER_ROOM = 20;
+const MAX_SSE_LISTENERS_PER_PARTICIPANT = 3;
+
+const serverPassageBank = (() => {
+  try {
+    const raw = readFileSync(resolve(projectRoot, "src/features/exams/passageBank.json"), "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+})();
+
 const arenaPassages = {
   english: "Public service depends on clear information, careful planning, and reliable work. Local offices help people complete forms, understand notices, and receive support without unnecessary delays. Good records make each decision easier to review, while thoughtful communication helps staff and citizens solve problems together. Digital tools can speed up routine work, but they must remain simple to use and available to people with different needs. A steady typing rhythm, accurate spelling, and calm attention to detail are useful in every office task. When teams practise these skills regularly, they can respond faster and keep their records clear. A fair assessment should measure both speed and accuracy, because a correct document is more useful than a fast one filled with errors.",
   hindi: "किसी भी कार्यालय में साफ जानकारी, सही अभिलेख और समय पर सेवा बहुत आवश्यक होती है। कर्मचारी जब ध्यान से पत्र और आवेदन लिखते हैं, तब नागरिकों को काम की स्थिति समझने में सुविधा मिलती है। नियमित अभ्यास से टाइपिंग की गति और शुद्धता दोनों बढ़ती हैं। सरकारी कार्यों में नाम, तारीख और संख्या की छोटी गलती भी परेशानी पैदा कर सकती है, इसलिए हर पंक्ति को ध्यान से पढ़ना चाहिए। सरल भाषा और व्यवस्थित दस्तावेज़ अच्छे प्रशासन की पहचान हैं। अभ्यास करते समय शांत रहें, सही कुंजी दबाएँ और गति बढ़ाने से पहले अक्षरों की शुद्धता पर ध्यान दें।",
 };
 
+function shuffleArray(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildArenaPassage(layout, durationMinutes = 2, examId = "") {
+  const targetLang = layout === "english" ? "english" : "hindi";
+  const bankCandidates = serverPassageBank.filter(
+    (p) => p?.language === targetLang && typeof p?.content === "string" && p.content.trim().length > 220,
+  );
+  if (bankCandidates.length > 0) {
+    const examMatched = examId
+      ? bankCandidates.filter((p) => Array.isArray(p.exams) && p.exams.includes(examId))
+      : [];
+    const pool = examMatched.length > 0 ? examMatched : bankCandidates;
+    const count = durationMinutes >= 5 ? 2 : 1;
+    const picked = shuffleArray(pool).slice(0, Math.min(count, pool.length));
+    const combined = picked.map((p) => p.content.trim()).join(" ");
+    if (combined.length >= 260) return combined;
+  }
+  return arenaPassages[targetLang];
+}
+
+const arenaRateBuckets = new Map();
+function allowArenaRate(key, limit, windowMs) {
+  const now = Date.now();
+  const entry = arenaRateBuckets.get(key);
+  if (!entry || entry.resetAt <= now) {
+    arenaRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= limit) return false;
+  entry.count += 1;
+  return true;
+}
+
 const arenaRooms = new Map();
 function createArenaRoom(config, passageText) {
-  const room = { config, passageText, status: "waiting", startedAt: null, participants: new Map(), expiresAt: null };
+  const room = {
+    config,
+    passageText,
+    status: "waiting",
+    startedAt: null,
+    winnerId: null,
+    endReason: null,
+    participants: new Map(),
+    expiresAt: null,
+    endTimer: null,
+    lastActivityAt: Date.now(),
+  };
   arenaRooms.set(config.id, room);
   return room;
 }
 
-createArenaRoom({ id: "room-ssc-chsl", title: "SSC CHSL · English practice race", examId: "ssc-chsl", examName: "SSC CHSL", layout: "english", durationMinutes: 2, passageId: "arena-english", difficulty: "Exam Standard", isPrivate: false }, arenaPassages.english);
-createArenaRoom({ id: "room-up-police", title: "UP Police · Hindi practice race", examId: "up-police-si-asi", examName: "UP Police SI / ASI", layout: "mangal-inscript", durationMinutes: 2, passageId: "arena-hindi", difficulty: "Exam Standard", isPrivate: false }, arenaPassages.hindi);
-createArenaRoom({ id: "room-high-court", title: "High Court · English practice race", examId: "ahc-ro-aro", examName: "High Court Assistant", layout: "english", durationMinutes: 2, passageId: "arena-english", difficulty: "Hard", isPrivate: false }, arenaPassages.english);
-createArenaRoom({ id: "room-railway", title: "Railway · No-backspace practice race", examId: "rrb-ntpc", examName: "Railway Typing Test", layout: "english", durationMinutes: 2, passageId: "arena-english", difficulty: "Hard", isPrivate: false }, arenaPassages.english);
+function clearArenaRoomTimer(room) {
+  if (room?.endTimer) {
+    clearTimeout(room.endTimer);
+    room.endTimer = null;
+  }
+}
+
+function closeArenaRoom(room, reason = "This room has expired or was closed.") {
+  clearArenaRoomTimer(room);
+  const message = `data: ${JSON.stringify({ type: "error", message: reason })}\n\n`;
+  for (const participant of room.participants.values()) {
+    for (const response of participant.listeners) {
+      try { response.write(message); response.end(); } catch { /* ignore closed socket */ }
+    }
+    participant.listeners.clear();
+  }
+  room.participants.clear();
+  arenaRooms.delete(room.config.id);
+}
+
+// Prune expired private rooms and stale rate-limit buckets so memory stays flat under heavy load
+setInterval(() => {
+  const nowSec = nowSeconds();
+  const nowMs = Date.now();
+  for (const [, room] of arenaRooms.entries()) {
+    if (!room.config.isPrivate) continue;
+    const expired = room.expiresAt && room.expiresAt <= nowSec;
+    const abandoned = room.participants.size === 0 && nowMs - room.lastActivityAt > 30 * 60 * 1000;
+    if (expired || abandoned) closeArenaRoom(room, expired ? "This private room has expired." : "This idle room was closed.");
+    else if (arenaRooms.size > MAX_ARENA_ROOMS && room.participants.size === 0) closeArenaRoom(room, "Room closed to free capacity.");
+  }
+  if (arenaRateBuckets.size > 5000) {
+    for (const [k, v] of arenaRateBuckets.entries()) {
+      if (v.resetAt <= nowMs) arenaRateBuckets.delete(k);
+    }
+  }
+}, 60 * 1000).unref?.();
+
+createArenaRoom({ id: "room-ssc-chsl", title: "SSC CHSL · English Live Race", examId: "ssc-chsl", examName: "SSC CHSL", layout: "english", durationMinutes: 2, passageId: "arena-ssc-chsl", difficulty: "Exam Standard", isPrivate: false, maxParticipants: MAX_PARTICIPANTS_PER_ROOM }, buildArenaPassage("english", 2, "ssc-chsl"));
+createArenaRoom({ id: "room-up-police", title: "UP Police · Hindi Inscript Race", examId: "up-police-si-asi", examName: "UP Police SI / ASI", layout: "mangal-inscript", durationMinutes: 2, passageId: "arena-up-police", difficulty: "Exam Standard", isPrivate: false, maxParticipants: MAX_PARTICIPANTS_PER_ROOM }, buildArenaPassage("mangal-inscript", 2, "up-police-si-asi"));
+createArenaRoom({ id: "room-high-court", title: "High Court · English Legal Race", examId: "ahc-ro-aro", examName: "AHC RO / ARO", layout: "english", durationMinutes: 3, passageId: "arena-ahc-ro", difficulty: "Hard", isPrivate: false, maxParticipants: MAX_PARTICIPANTS_PER_ROOM }, buildArenaPassage("english", 3, "ahc-ro-aro"));
+createArenaRoom({ id: "room-railway", title: "RRB NTPC · Accuracy Sprint", examId: "rrb-ntpc", examName: "RRB NTPC", layout: "english", durationMinutes: 2, passageId: "arena-rrb-ntpc", difficulty: "Exam Standard", isPrivate: false, maxParticipants: MAX_PARTICIPANTS_PER_ROOM }, buildArenaPassage("english", 2, "rrb-ntpc"));
+createArenaRoom({ id: "room-cpct", title: "MP CPCT · Hindi Typing Race", examId: "mp-cpct", examName: "MP CPCT", layout: "mangal-inscript", durationMinutes: 2, passageId: "arena-mp-cpct", difficulty: "Exam Standard", isPrivate: false, maxParticipants: MAX_PARTICIPANTS_PER_ROOM }, buildArenaPassage("mangal-inscript", 2, "mp-cpct"));
+createArenaRoom({ id: "room-speed-english", title: "Open Speed Race · English", examId: "open-speed-en", examName: "Speed Race", layout: "english", durationMinutes: 1, passageId: "arena-speed-en", difficulty: "Open", isPrivate: false, maxParticipants: MAX_PARTICIPANTS_PER_ROOM }, buildArenaPassage("english", 1));
+createArenaRoom({ id: "room-speed-hindi", title: "Open Speed Race · Hindi", examId: "open-speed-hi", examName: "Speed Race", layout: "mangal-inscript", durationMinutes: 1, passageId: "arena-speed-hi", difficulty: "Open", isPrivate: false, maxParticipants: MAX_PARTICIPANTS_PER_ROOM }, buildArenaPassage("mangal-inscript", 1));
+
+function closeParticipantListeners(participant) {
+  for (const response of participant.listeners) {
+    try { response.end(); } catch { /* ignore closed socket */ }
+  }
+  participant.listeners.clear();
+}
+
+function removeUserParticipants(room, userId, keepParticipantId = null) {
+  let removed = false;
+  for (const [id, participant] of room.participants.entries()) {
+    if (participant.userId === userId && id !== keepParticipantId) {
+      closeParticipantListeners(participant);
+      room.participants.delete(id);
+      removed = true;
+    }
+  }
+  return removed;
+}
 
 function arenaParticipants(room) {
-  return [...room.participants.values()].map(({ listeners: _listeners, ...participant }) => participant);
+  const byUser = new Map();
+  for (const participant of room.participants.values()) {
+    const { listeners: _listeners, ...safe } = participant;
+    byUser.set(safe.userId || safe.clientId, safe);
+  }
+  return [...byUser.values()];
 }
 
 function arenaRoomSummary(room) {
-  return { ...room.config, status: room.status, activeUsers: room.participants.size };
+  return {
+    ...room.config,
+    status: room.status,
+    activeUsers: arenaParticipants(room).length,
+    maxParticipants: room.config.maxParticipants || MAX_PARTICIPANTS_PER_ROOM,
+    winnerId: room.winnerId || null,
+    endReason: room.endReason || null,
+  };
 }
 
 function broadcastArenaRoom(room) {
-  const payload = `data: ${JSON.stringify({ type: "room:state", room: arenaRoomSummary(room), status: room.status, startedAt: room.startedAt, participants: arenaParticipants(room) })}\n\n`;
+  room.lastActivityAt = Date.now();
+  const payload = `data: ${JSON.stringify({
+    type: "room:state",
+    room: arenaRoomSummary(room),
+    status: room.status,
+    startedAt: room.startedAt,
+    winnerId: room.winnerId || null,
+    endReason: room.endReason || null,
+    participants: arenaParticipants(room),
+    passage: { id: room.config.passageId, content: room.passageText, language: room.config.layout === "english" ? "english" : "hindi" },
+  })}\n\n`;
   for (const participant of room.participants.values()) {
     for (const response of participant.listeners) {
       try { response.write(payload); } catch { participant.listeners.delete(response); }
@@ -3243,20 +3395,37 @@ function broadcastArenaRoom(room) {
   }
 }
 
+function resolveRaceWinner(room) {
+  const list = [...room.participants.values()];
+  if (list.length === 0) return;
+  list.sort((a, b) => (b.progressPercent - a.progressPercent) || (b.wpm - a.wpm) || (b.accuracy - a.accuracy));
+  room.winnerId = list[0].clientId;
+}
+
 function startArenaRoom(room) {
+  clearArenaRoomTimer(room);
   room.status = "racing";
   room.startedAt = Date.now();
+  room.winnerId = null;
+  room.endReason = null;
   for (const participant of room.participants.values()) {
-    participant.wpm = 0; participant.accuracy = 100; participant.progressPercent = 0; participant.finished = false;
+    participant.wpm = 0;
+    participant.accuracy = 100;
+    participant.progressPercent = 0;
+    participant.finished = false;
   }
   const startedAt = room.startedAt;
   broadcastArenaRoom(room);
-  setTimeout(() => {
+  room.endTimer = setTimeout(() => {
+    room.endTimer = null;
     if (room.status === "racing" && room.startedAt === startedAt) {
       room.status = "finished";
+      room.endReason = "timer";
+      resolveRaceWinner(room);
       broadcastArenaRoom(room);
     }
   }, room.config.durationMinutes * 60 * 1000);
+  room.endTimer.unref?.();
 }
 
 app.get("/api/arena/rooms", (_req, res) => {
@@ -3270,25 +3439,95 @@ app.get("/api/arena/rooms/:roomId", (req, res) => {
 });
 
 app.post("/api/arena/rooms/invite", loadUser, (req, res) => {
+  if (!allowArenaRate(`create:${req.user.id}`, 12, 60 * 1000)) {
+    return error(res, 429, "Too many rooms created recently. Please wait a minute.");
+  }
+  if (arenaRooms.size >= MAX_ARENA_ROOMS) {
+    return error(res, 503, "Arena is currently at capacity. Try again in a moment.");
+  }
   const layout = ["english", "mangal-inscript", "krutidev-010"].includes(req.body?.layout) ? req.body.layout : "english";
+  const difficulty = ["Exam Standard", "Easy", "Medium", "Hard", "Open"].includes(req.body?.difficulty)
+    ? req.body.difficulty
+    : "Exam Standard";
   const examId = cleanText(req.body?.examId, 100) || "ssc-chsl";
   const examName = cleanText(req.body?.examName, 100) || examId.toUpperCase();
   const durationMinutes = Math.min(10, Math.max(1, Number(req.body?.durationMinutes) || 2));
   let id;
   do { id = `INV-${randomBytes(3).toString("hex").toUpperCase()}`; } while (arenaRooms.has(id));
-  const room = createArenaRoom({ id, title: `${req.user.display_name}'s ${examName} room`, examId, examName, layout, durationMinutes, passageId: layout === "english" ? "arena-english" : "arena-hindi", difficulty: "Exam Standard", isPrivate: true, createdBy: req.user.id }, layout === "english" ? arenaPassages.english : arenaPassages.hindi);
+  const passageText = buildArenaPassage(layout, durationMinutes, examId);
+  const passageId = `arena-${layout}-${Date.now()}`;
+  const room = createArenaRoom(
+    {
+      id,
+      title: `${req.user.display_name}'s ${examName} Race`,
+      examId,
+      examName,
+      layout,
+      durationMinutes,
+      passageId,
+      difficulty,
+      isPrivate: true,
+      maxParticipants: MAX_PARTICIPANTS_PER_ROOM,
+      createdBy: req.user.id,
+    },
+    passageText,
+  );
   room.expiresAt = nowSeconds() + 86400;
   res.status(201).json({ room: arenaRoomSummary(room) });
 });
 
 app.post("/api/arena/rooms/:roomId/join", loadUser, (req, res) => {
+  if (!allowArenaRate(`join:${req.user.id}`, 30, 60 * 1000)) {
+    return error(res, 429, "Too many join requests. Please wait a few seconds.");
+  }
   const room = arenaRooms.get(cleanText(req.params.roomId, 100));
   if (!room || (room.config.isPrivate && room.expiresAt && room.expiresAt <= nowSeconds())) return error(res, 404, "Arena room was not found or has expired.");
-  if (room.status === "finished") { room.status = "waiting"; room.startedAt = null; }
+  // Remove any stale or duplicate entry for this exact user BEFORE checking capacity or adding
+  removeUserParticipants(room, req.user.id);
+  const maxPlayers = room.config.maxParticipants || MAX_PARTICIPANTS_PER_ROOM;
+  if (arenaParticipants(room).length >= maxPlayers) {
+    return error(res, 409, `This room is full (${maxPlayers} players max). Create a new room to race.`);
+  }
+  if (room.status === "finished") {
+    room.status = "waiting";
+    room.startedAt = null;
+    room.winnerId = null;
+    room.endReason = null;
+    clearArenaRoomTimer(room);
+  }
   const participantId = randomId();
-  room.participants.set(participantId, { clientId: participantId, userId: req.user.id, name: req.user.display_name, wpm: 0, accuracy: 100, progressPercent: 0, ready: false, finished: false, listeners: new Set() });
+  room.participants.set(participantId, {
+    clientId: participantId,
+    userId: req.user.id,
+    name: req.user.display_name,
+    wpm: 0,
+    accuracy: 100,
+    progressPercent: 0,
+    ready: false,
+    finished: false,
+    listeners: new Set(),
+  });
   broadcastArenaRoom(room);
-  res.status(201).json({ participantId, room: arenaRoomSummary(room), passage: { id: room.config.passageId, content: room.passageText, language: room.config.layout === "english" ? "english" : "hindi" } });
+  res.status(201).json({
+    participantId,
+    room: arenaRoomSummary(room),
+    passage: { id: room.config.passageId, content: room.passageText, language: room.config.layout === "english" ? "english" : "hindi" },
+  });
+});
+
+app.post("/api/arena/rooms/:roomId/leave", loadUser, (req, res) => {
+  const room = arenaRooms.get(cleanText(req.params.roomId, 100));
+  if (!room) return res.json({ ok: true });
+  const removed = removeUserParticipants(room, req.user.id);
+  if (room.participants.size === 0 && room.status === "finished") {
+    room.status = "waiting";
+    room.startedAt = null;
+    room.winnerId = null;
+    room.endReason = null;
+    clearArenaRoomTimer(room);
+  }
+  if (removed) broadcastArenaRoom(room);
+  res.json({ ok: true });
 });
 
 app.get("/api/arena/rooms/:roomId/events", loadUser, (req, res) => {
@@ -3296,18 +3535,31 @@ app.get("/api/arena/rooms/:roomId/events", loadUser, (req, res) => {
   const participantId = cleanText(req.query.participantId, 80);
   const participant = room?.participants.get(participantId);
   if (!room || !participant || participant.userId !== req.user.id) return error(res, 404, "Arena connection was not found. Join the room again.");
+  if (participant.listeners.size >= MAX_SSE_LISTENERS_PER_PARTICIPANT) {
+    const oldest = participant.listeners.values().next().value;
+    if (oldest) { try { oldest.end(); } catch { /* ignore */ } participant.listeners.delete(oldest); }
+  }
   res.status(200);
   res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.flushHeaders?.();
   participant.listeners.add(res);
   res.write("retry: 2000\n\n");
   broadcastArenaRoom(room);
-  const heartbeat = setInterval(() => { if (!res.destroyed) res.write(": keep-alive\n\n"); }, 20000);
+  const heartbeat = setInterval(() => { if (!res.destroyed) { try { res.write(": keep-alive\n\n"); } catch { clearInterval(heartbeat); } } }, 20000);
+  heartbeat.unref?.();
   res.on("close", () => {
     clearInterval(heartbeat);
     participant.listeners.delete(res);
-    if (participant.listeners.size === 0) room.participants.delete(participantId);
-    if (room.participants.size === 0 && room.status === "finished") { room.status = "waiting"; room.startedAt = null; }
+    if (participant.listeners.size === 0) {
+      room.participants.delete(participantId);
+    }
+    if (room.participants.size === 0 && room.status === "finished") {
+      room.status = "waiting";
+      room.startedAt = null;
+      room.winnerId = null;
+      room.endReason = null;
+      clearArenaRoomTimer(room);
+    }
     broadcastArenaRoom(room);
   });
 });
@@ -3319,14 +3571,26 @@ app.post("/api/arena/rooms/:roomId/action", loadUser, (req, res) => {
   if (!room || !participant || participant.userId !== req.user.id) return error(res, 404, "Arena participant was not found. Join the room again.");
   const action = cleanText(req.body?.action, 32);
   if (action === "toggle-ready" && room.status === "waiting") participant.ready = !participant.ready;
-  else if (action === "start" && room.status !== "racing") startArenaRoom(room);
-  else if (action === "restart" && room.status === "finished") { room.status = "waiting"; room.startedAt = null; for (const item of room.participants.values()) { item.ready = false; item.finished = false; item.wpm = 0; item.accuracy = 100; item.progressPercent = 0; } }
-  else if (!["toggle-ready", "start", "restart"].includes(action)) return error(res, 400, "Arena action is not supported.");
+  else if (action === "start" && room.status !== "racing") {
+    startArenaRoom(room);
+  } else if (action === "restart" && room.status === "finished") {
+    clearArenaRoomTimer(room);
+    room.status = "waiting";
+    room.startedAt = null;
+    room.winnerId = null;
+    room.endReason = null;
+    room.passageText = buildArenaPassage(room.config.layout, room.config.durationMinutes, room.config.examId);
+    room.config.passageId = `arena-${room.config.layout}-${Date.now()}`;
+    for (const item of room.participants.values()) {
+      item.ready = false; item.finished = false; item.wpm = 0; item.accuracy = 100; item.progressPercent = 0;
+    }
+  } else if (!["toggle-ready", "start", "restart"].includes(action)) return error(res, 400, "Arena action is not supported.");
   broadcastArenaRoom(room);
   res.json({ ok: true });
 });
 
 app.post("/api/arena/rooms/:roomId/progress", loadUser, (req, res) => {
+  if (!allowArenaRate(`prog:${req.user.id}`, 180, 60 * 1000)) return res.json({ ok: true });
   const room = arenaRooms.get(cleanText(req.params.roomId, 100));
   const participantId = cleanText(req.body?.participantId, 80);
   const participant = room?.participants.get(participantId);
@@ -3340,7 +3604,12 @@ app.post("/api/arena/rooms/:roomId/progress", loadUser, (req, res) => {
   participant.accuracy = Math.round(Math.min(100, Math.max(0, accuracy)) * 10) / 10;
   participant.progressPercent = Math.round(Math.min(100, Math.max(0, progressPercent)) * 10) / 10;
   participant.finished = req.body?.finished === true;
-  if (participant.finished && [...room.participants.values()].every((item) => item.finished)) room.status = "finished";
+  if (participant.finished && [...room.participants.values()].every((item) => item.finished)) {
+    clearArenaRoomTimer(room);
+    room.status = "finished";
+    room.endReason = "finished";
+    resolveRaceWinner(room);
+  }
   broadcastArenaRoom(room);
   res.json({ ok: true });
 });
@@ -3357,7 +3626,10 @@ app.post("/api/admin/arena/rooms", loadUser, requireSuperAdmin, (req, res) => {
   const durationMinutes = Math.min(30, Math.max(1, Number(req.body?.durationMinutes) || 3));
   let id;
   do { id = `PUB-${randomBytes(2).toString("hex").toUpperCase()}`; } while (arenaRooms.has(id));
-  const room = createArenaRoom({ id, title: title || `${examName} practice arena`, examId, examName, layout, durationMinutes, passageId: layout === "english" ? "arena-english" : "arena-hindi", difficulty: "Exam Standard", isPrivate: false, createdBy: req.user.id }, layout === "english" ? arenaPassages.english : arenaPassages.hindi);
+  const room = createArenaRoom(
+    { id, title: title || `${examName} Live Race`, examId, examName, layout, durationMinutes, passageId: `arena-${layout}-${Date.now()}`, difficulty: "Exam Standard", isPrivate: false, maxParticipants: MAX_PARTICIPANTS_PER_ROOM, createdBy: req.user.id },
+    buildArenaPassage(layout, durationMinutes, examId),
+  );
   res.status(201).json({ room: arenaRoomSummary(room) });
 });
 
@@ -3366,8 +3638,8 @@ app.post("/api/admin/arena/rooms/:roomId/action", loadUser, requireSuperAdmin, (
   if (!room) return error(res, 404, "Arena room was not found.");
   const action = cleanText(req.body?.action, 32);
   if (action === "start") startArenaRoom(room);
-  else if (action === "reset") { room.status = "waiting"; room.startedAt = null; for (const participant of room.participants.values()) { participant.ready = false; participant.finished = false; participant.wpm = 0; participant.accuracy = 100; participant.progressPercent = 0; } }
-  else if (action === "delete") { for (const participant of room.participants.values()) for (const response of participant.listeners) response.write(`data: ${JSON.stringify({ type: "error", message: "This room was closed by an administrator." })}\n\n`); arenaRooms.delete(room.config.id); return res.json({ ok: true }); }
+  else if (action === "reset") { clearArenaRoomTimer(room); room.status = "waiting"; room.startedAt = null; room.winnerId = null; room.endReason = null; for (const participant of room.participants.values()) { participant.ready = false; participant.finished = false; participant.wpm = 0; participant.accuracy = 100; participant.progressPercent = 0; } }
+  else if (action === "delete") { closeArenaRoom(room, "This room was closed by an administrator."); return res.json({ ok: true }); }
   else return error(res, 400, "Arena room action is not supported.");
   broadcastArenaRoom(room);
   res.json({ ok: true });

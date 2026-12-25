@@ -1,4 +1,8 @@
 import { BranchOption, LevelNode, SkillTier } from './types';
+import {
+  getSharedSentences,
+  getSharedWords,
+} from '../../../../src/data/sharedWordLibrary';
 
 function makeNode(
   id: string,
@@ -104,6 +108,43 @@ export const HINDI_LONG_TERM_BANK: Record<
     ],
   },
 };
+
+function mergeUniqueHindi(primary: string[], extra: string[]): string[] {
+  const seen = new Set(primary.map((item) => item.trim()));
+  const out = [...primary];
+  for (const raw of extra) {
+    const cleaned = raw.trim();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+HINDI_LONG_TERM_BANK.beginner.words = mergeUniqueHindi(
+  HINDI_LONG_TERM_BANK.beginner.words,
+  getSharedWords({ language: 'hindi', difficulties: ['easy'] }).map((w) => w.text)
+);
+HINDI_LONG_TERM_BANK.beginner.sentences = mergeUniqueHindi(
+  HINDI_LONG_TERM_BANK.beginner.sentences,
+  getSharedSentences({ language: 'hindi', difficulties: ['easy'] }).map((s) => s.text)
+);
+HINDI_LONG_TERM_BANK.intermediate.words = mergeUniqueHindi(
+  HINDI_LONG_TERM_BANK.intermediate.words,
+  getSharedWords({ language: 'hindi', difficulties: ['medium'] }).map((w) => w.text)
+);
+HINDI_LONG_TERM_BANK.intermediate.sentences = mergeUniqueHindi(
+  HINDI_LONG_TERM_BANK.intermediate.sentences,
+  getSharedSentences({ language: 'hindi', difficulties: ['medium'] }).map((s) => s.text)
+);
+HINDI_LONG_TERM_BANK.advanced.words = mergeUniqueHindi(
+  HINDI_LONG_TERM_BANK.advanced.words,
+  getSharedWords({ language: 'hindi', difficulties: ['hard', 'expert'] }).map((w) => w.text)
+);
+HINDI_LONG_TERM_BANK.advanced.sentences = mergeUniqueHindi(
+  HINDI_LONG_TERM_BANK.advanced.sentences,
+  getSharedSentences({ language: 'hindi', difficulties: ['hard', 'expert'] }).map((s) => s.text)
+);
 
 export function buildHindiLevelNodes(
   levelId: number,

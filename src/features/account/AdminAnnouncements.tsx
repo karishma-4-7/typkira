@@ -88,8 +88,10 @@ export default function AdminAnnouncements() {
     finally { setBusy(false); }
   }
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
   async function remove(item: Announcement) {
-    if (!window.confirm(`Delete notification "${item.title}"?`)) return;
+    setConfirmDeleteId(null);
     setBusy(true); setProblem("");
     try {
       await api(`/api/admin/announcements/${encodeURIComponent(item.id)}`, { method: "DELETE" });
@@ -175,7 +177,14 @@ export default function AdminAnnouncements() {
                 <div className="admin-announcement-actions">
                   <button type="button" disabled={busy} onClick={() => startEdit(item)}><Pencil size={13} /> Edit</button>
                   <button type="button" disabled={busy} onClick={() => void toggle(item)}>{item.active ? "Hide" : "Publish"}</button>
-                  <button type="button" disabled={busy} aria-label={`Delete ${item.title}`} onClick={() => void remove(item)}><Trash2 size={13} /></button>
+                  {confirmDeleteId === item.id ? (
+                    <>
+                      <button type="button" disabled={busy} onClick={() => void remove(item)}>Confirm delete</button>
+                      <button type="button" disabled={busy} onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+                    </>
+                  ) : (
+                    <button type="button" disabled={busy} aria-label={`Delete ${item.title}`} onClick={() => setConfirmDeleteId(item.id)}><Trash2 size={13} /></button>
+                  )}
                 </div>
               </article>
             ))}
